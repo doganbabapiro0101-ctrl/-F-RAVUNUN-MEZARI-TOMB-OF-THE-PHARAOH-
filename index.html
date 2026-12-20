@@ -93,7 +93,7 @@
       display: block;
       width: 100%;
       height: 100%;
-      image-rendering: pixelated;
+      image-rendering: auto;
     }
 
     /* Hafif CRT / tarama çizgisi atmosferi */
@@ -107,7 +107,7 @@
       );
       background-size: 100% 4px;
       z-index: 5;
-      opacity: 0.15;
+      opacity: 0.06;
     }
 
     /* Hasar alındığında ekran kenarında kırmızı flaş efekti */
@@ -273,7 +273,7 @@
       border: 1px solid rgba(0, 240, 255, 0.4);
       border-radius: 12px;
       padding: 6px;
-      backdrop-filter: blur(8px);
+      backdrop-filter: none;
       box-shadow: 0 0 18px rgba(0, 240, 255, 0.16);
       display: flex;
       flex-direction: column;
@@ -755,11 +755,11 @@
 :root{--bg-dark:#030202;--panel-bg:rgba(10,4,4,.82);--neon-cyan:#b89a6a;--neon-pink:#a3141a;--neon-purple:#5a1a24;--neon-green:#7d8f4a;--neon-amber:#a8741f;--neon-red:#c4161c;--text-main:#d8cfc0;--text-muted:#7d7367;--border-glow:rgba(140,20,20,.4)}
 #app-wrapper{background:radial-gradient(circle at 50% 50%,#120505,#000 70%)}
 #game-stage{border-color:rgba(120,15,15,.45);box-shadow:0 0 40px rgba(120,0,0,.25),inset 0 0 90px #000}
-.grain{pointer-events:none;position:absolute;inset:-50%;z-index:5;opacity:.2;mix-blend-mode:overlay;
+.grain{pointer-events:none;position:absolute;inset:-50%;z-index:5;opacity:.05;will-change:transform;
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
  animation:grain .5s steps(6) infinite}
 @keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-4%,3%)}40%{transform:translate(3%,-5%)}60%{transform:translate(-5%,-2%)}80%{transform:translate(4%,4%)}100%{transform:translate(0,0)}}
-.crt-overlay{opacity:.3}
+.crt-overlay{opacity:.06}
 #damage-vignette.hit{box-shadow:inset 0 0 160px 70px rgba(150,0,0,.85)}
 #pickup-flash.active{box-shadow:inset 0 0 95px 22px rgba(184,154,106,.25)}
 #game-stage.shake{animation:shake .28s linear}
@@ -2707,6 +2707,33 @@ window.E3D = (function () {
 
   // ---- taht odası: ateş çanakları ----
   let braziers = [], arenaKey = null, lamps = [];
+  // ---- gerçekçi çanak alevi: 12 kareli canlı doku; alev düzlemi her zaman oyuncuya döner ----
+  const FIRE = (() => {
+    const W = 64, H = 96, NF = 12, frames = [];
+    let sd = 7331; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+    const waves = []; for (let k = 0; k < 6; k++) waves.push([0.08 + r() * 0.2, 0.1 + r() * 0.25, 1 + (k % 3), r() * 6.28, 0.18 / (1 + k * 0.4)]);
+    for (let f = 0; f < NF; f++) {
+      const im = new ImageData(W, H), d = im.data, t = (f / NF) * Math.PI * 2;
+      for (let y = 0; y < H; y++) for (let px = 0; px < W; px++) {
+        const h = (90 - y) / 82; if (h < -0.08 || h > 1.05) continue;
+        let tb = 0; for (const [a, bb, c2, ph, am] of waves) tb += Math.sin(px * a + y * bb + t * c2 + ph) * am;
+        const cx = 32 + Math.sin(t + h * 2.4) * 2.5 * h + tb * 7 * h;
+        const wd = 19 * Math.pow(Math.max(0, 1 - h), 0.8) * (h < 0 ? 1 + h * 8 : 1) + 0.8;
+        let I = 1 - Math.abs(px - cx) / wd + tb * 0.9 - Math.max(0, h - 0.5) * 0.8; if (I <= 0) continue; I = Math.min(1, I);
+        let R, G, B, A;
+        if (I > 0.78) { R = 255; G = 246; B = 205; A = 1; }
+        else if (I > 0.5) { const q = (I - 0.5) / 0.28; R = 255; G = 190 + 56 * q; B = 70 + 135 * q; A = 0.95; }
+        else if (I > 0.22) { const q = (I - 0.22) / 0.28; R = 235 + 20 * q; G = 95 + 95 * q; B = 18 + 52 * q; A = 0.55 + 0.4 * q; }
+        else { const q = I / 0.22; R = 150 + 85 * q; G = 36 + 59 * q; B = 10 + 8 * q; A = 0.55 * q; }
+        const o = (y * W + px) * 4; d[o] = R; d[o + 1] = G; d[o + 2] = B; d[o + 3] = A * 255;
+      }
+      frames.push(im);
+    }
+    const mk = (off) => { const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"); x.putImageData(frames[off], 0, 0); return { x, tex: new THREE.CanvasTexture(c), off, last: off }; };
+    const set = [mk(0), mk(5), mk(9)];
+    function tick(t) { for (const s of set) { const k = (Math.floor(t * 14) + s.off) % NF; if (k !== s.last) { s.last = k; s.x.putImageData(frames[k], 0, 0); s.tex.needsUpdate = true; } } }
+    return { set, tick };
+  })();
   function makeBrazier(x, y, i) {
     const g = new THREE.Group(); g.position.set(x, 0, y);
     const stone = solid(0x6a5234, 0.2, 0.8, { emissive: 0x1a0d02 }), gold = solid(0xc8962c, 0.8, 0.35, { emissive: 0x2a1802 });
@@ -2715,7 +2742,7 @@ window.E3D = (function () {
     put(new THREE.CylinderGeometry(0.035, 0.06, 0.38, 8), stone, 0.24);
     put(new THREE.CylinderGeometry(0.15, 0.06, 0.1, 14), gold, 0.47);
     put(new THREE.TorusGeometry(0.15, 0.014, 6, 24), gold, 0.52).rotation.x = Math.PI / 2;
-    const flames = [[0.1, 0.3, 0xff5a0a, 0.75], [0.07, 0.24, 0xffa018, 0.85], [0.038, 0.16, 0xfff0a0, 0.95]].map(([r, h, c, a]) => { const geo = new THREE.ConeGeometry(r, h, 10, 1, true); geo.translate(0, h / 2, 0); return put(geo, lightMat(c, a), 0.52); });
+    const flames = [put(new THREE.PlaneGeometry(0.34, 0.5).translate(0, 0.25, 0), lightMat(0xffffff, 1, FIRE.set[i % 3].tex), 0.49)];
     const halo = put(new THREE.PlaneGeometry(0.95, 0.95), lightMat(0xff7a18, 0.5, haloTex()), 0.65);
     const pool = put(new THREE.PlaneGeometry(2.2, 2.2), lightMat(0xff7a18, 0.22, haloTex()), 0.01); pool.rotation.x = -Math.PI / 2;
     S.add(g); return { g, flames, halo, ph: i * 1.7 };
@@ -2728,9 +2755,10 @@ window.E3D = (function () {
   };
   function animateArena(p, t) {
     const on = braziers.length > 0;
+    if (on) FIRE.tick(t);
     S.fog.near = on ? 4 : 1.6; S.fog.far = on ? 20 : 7.8; amb.intensity = on ? 1.45 : 1.15;
     for (const b of braziers) {
-      b.flames.forEach((f, i) => { const k = Math.sin(t * (11 + i * 4) + b.ph + i); f.scale.set(1 + 0.12 * k, 1 + 0.22 * Math.sin(t * (8 + i * 3) + b.ph * 2), 1 + 0.12 * k); f.rotation.y = t * (2 + i); });
+      b.flames.forEach((f) => { f.rotation.y = Math.atan2(p.x - b.g.position.x, p.y - b.g.position.z); f.scale.set(1 + 0.05 * Math.sin(t * 7 + b.ph), 1 + 0.08 * Math.sin(t * 9 + b.ph * 2), 1); });
       b.halo.rotation.y = Math.atan2(p.x - b.g.position.x, p.y - b.g.position.z); b.halo.scale.setScalar(1 + 0.08 * Math.sin(t * 9 + b.ph));
     }
     // en yakın 4 çanak gerçek ışık verir (sayı sabit, shader yeniden derlenmez)
@@ -3343,6 +3371,9 @@ window.E3D = (function () {
     stepDebris(dt || 0.016);
     animateArena(p, t);
     try { uzunStep(p, t); } catch (err) { console.warn("uzun doğan 3D:", err); }
+    let any = false;
+    for (const ch of S.children) { if (ch.visible && !ch.isLight && !ch.isCamera && (ch.isMesh || ch.isGroup || ch.isPoints || ch.isSprite)) { any = true; break; } }
+    if (!any) return;   // boş sahne: kopyalama maliyeti yok
     R.render(S, cam);
     ctx.drawImage(R.domElement, 0, 0, width, height);
   };
@@ -9026,7 +9057,80 @@ window.HERO3D = (function () {
         }
         return x.getImageData(0, 0, 64, 64).data;
       };
-      const FLOOR_TEX = makeSurf(1), CEIL_TEX = makeSurf(2);
+      // ---- HD ZEMİN & TAVAN: 256'lık gerçekçi taş döşeme + mip seviyeleri (uzakta titremesin) ----
+      function makeSurfHD(kind) {
+        const N = 256, H = new Float32Array(N * N), RGB = new Float32Array(N * N * 3);
+        const hs = (x, y, s) => { let h = (x * 374761393 + y * 668265263 + s * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+        const wr = (v, p) => ((v % p) + p) % p;
+        const vn = (x, y, p, s) => {
+          const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+          const x0 = wr(xi, p), x1 = wr(xi + 1, p), y0 = wr(yi, p), y1 = wr(yi + 1, p);
+          const a = hs(x0, y0, s), b = hs(x1, y0, s), c = hs(x0, y1, s), d = hs(x1, y1, s);
+          return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+        };
+        const fbm = (x, y, p, s, o) => { let t = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { t += a * vn(x * f, y * f, p * f, s + i * 17); a *= 0.5; f *= 2; } return t; };
+        let sd = kind * 7919 + 13; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+        // sıra sıra, farklı boylarda taş levhalar (yatayda sarar)
+        const rows = kind === 1 ? [92, 84, 80] : [128, 128], rowY = [], slabs = [];
+        let yy = 0; for (const h of rows) { rowY.push(yy); yy += h; }
+        for (let ri = 0; ri < rows.length; ri++) {
+          const ws = []; let tot = 0; while (tot < N) { let w = (kind === 1 ? 70 : 100) + Math.floor(r() * (kind === 1 ? 70 : 60)); if (N - tot - w < 50) w = N - tot; ws.push(w); tot += w; }
+          slabs.push({ off: Math.floor(r() * N), ws });
+        }
+        const slabAt = (x, y) => {
+          let ri = rows.length - 1; for (let i = 0; i < rows.length; i++) if (y < rowY[i] + rows[i]) { ri = i; break; }
+          const S = slabs[ri], xx = wr(x + S.off, N); let x0 = 0, si = 0; for (; si < S.ws.length; si++) { if (xx < x0 + S.ws[si]) break; x0 += S.ws[si]; }
+          const ex = Math.min(xx - x0, x0 + S.ws[si] - 1 - xx), ey = Math.min(y - rowY[ri], rowY[ri] + rows[ri] - 1 - y);
+          return { id: ri * 16 + si, e: Math.min(ex, ey), u: (xx - x0) / S.ws[si], v: (y - rowY[ri]) / rows[ri] };
+        };
+        const base = kind === 1 ? [152, 130, 98] : [84, 70, 54], sand = [186, 158, 112];
+        // tavan: solmuş lacivert boya ve sarı yıldızlar (mezar tavanı)
+        const stars = []; if (kind === 2) for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) stars.push([wr(gx * 64 + 32 + (gy & 1) * 32 + (r() - 0.5) * 14, N), gy * 64 + 32 + (r() - 0.5) * 14, 7 + r() * 3, r() * 6.28]);
+        const starIn = (x, y) => {
+          for (const [cx, cy, R, rot] of stars) {
+            let dx = x - cx; if (dx > N / 2) dx -= N; if (dx < -N / 2) dx += N; const dy = y - cy, d = Math.hypot(dx, dy); if (d > R) continue;
+            const a = Math.atan2(dy, dx) - rot, k = Math.cos(2.5 * a) * 0.5 + 0.5, lim = R * (0.42 + 0.58 * Math.pow(k, 3)); if (d < lim) return 1 - d / (lim + 0.01) * 0.3;
+          }
+          return 0;
+        };
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const i = y * N + x, sl = slabAt(x, y), sv = hs(sl.id, 3, kind), sv2 = hs(sl.id, 9, kind);
+          const n1 = fbm(x / N * 8, y / N * 8, 8, 11 + kind, 4), n2 = fbm(x / N * 32, y / N * 32, 32, 41 + kind, 3), n3 = fbm(x / N * 4, y / N * 4, 4, 77 + kind, 3);
+          const ramp = Math.min(1, Math.max(0, (sl.e - 1) / 4)), tilt = (sl.u - 0.5) * (sv - 0.5) * 0.25 + (sl.v - 0.5) * (sv2 - 0.5) * 0.25;
+          let h = ramp * (0.85 + tilt) + (n2 - 0.5) * 0.12 * ramp;
+          const pit = n2 > 0.74 && hs(x >> 1, y >> 1, 5) > 0.6 ? 0.2 : 0; h -= pit;
+          const cr = Math.abs(fbm(x / N * 6, y / N * 6, 6, 91 + kind, 4) - 0.5) < 0.006 && n3 > 0.55 ? 1 : 0; if (cr) h -= 0.35;
+          H[i] = h;
+          const v = (sv - 0.5) * 22 + (n1 - 0.5) * 34;
+          let R = base[0] + v, G = base[1] + v * 0.92, B = base[2] + v * 0.8;
+          if (kind === 1) {
+            const dust = Math.min(1, Math.max(0, 1 - sl.e / 9)) * (0.55 + n2 * 0.6) + Math.max(0, n3 - 0.62) * 1.4;   // derzlerde ve köşelerde kum
+            const k = Math.min(0.85, dust); R += (sand[0] - R) * k; G += (sand[1] - G) * k; B += (sand[2] - B) * k;
+            const wear = Math.max(0, 0.5 - Math.abs(sl.u - 0.5)) * Math.max(0, 0.5 - Math.abs(sl.v - 0.5)) * 2.2;   // ortası aşınmış, hafif koyu-parlak
+            R -= wear * 10; G -= wear * 9; B -= wear * 7;
+            const st = fbm(x / N * 3 + 0.3, y / N * 3, 3, 123, 3); if (st > 0.66) { const q = Math.min(1, (st - 0.66) * 5); R -= q * 38; G -= q * 46; B -= q * 42; }   // eski koyu leke
+          } else {
+            const soot = Math.max(0, n3 - 0.35) * 1.3 + Math.max(0, n1 - 0.5); R *= 1 - Math.min(0.6, soot * 0.6); G *= 1 - Math.min(0.62, soot * 0.62); B *= 1 - Math.min(0.6, soot * 0.6);
+            const paint = fbm(x / N * 5, y / N * 5, 5, 201, 4); if (paint > 0.43 && ramp > 0.5) {
+              const q = Math.min(1, (paint - 0.43) * 8) * 0.8; R += (34 - R) * q; G += (42 - G) * q; B += (72 - B) * q;
+              const s = starIn(x, y); if (s && paint > 0.47) { const q2 = Math.min(1, (paint - 0.47) * 10) * s; R += (176 - R) * q2; G += (138 - G) * q2; B += (58 - B) * q2; }
+            }
+          }
+          if (cr) { R *= 0.55; G *= 0.52; B *= 0.5; }
+          RGB[i * 3] = R; RGB[i * 3 + 1] = G; RGB[i * 3 + 2] = B;
+        }
+        const m0 = new Uint8ClampedArray(N * N * 4);
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const i = y * N + x, hl = H[y * N + wr(x - 1, N)], hr = H[y * N + wr(x + 1, N)], hu = H[wr(y - 1, N) * N + x], hd = H[wr(y + 1, N) * N + x];
+          const sh = 1 + (hl - hr) * 0.9 + (hu - hd) * 0.9, ao = 0.42 + 0.58 * Math.min(1, H[i] * 1.4 + 0.1), f = Math.max(0.2, sh) * ao;
+          m0[i * 4] = RGB[i * 3] * f; m0[i * 4 + 1] = RGB[i * 3 + 1] * f; m0[i * 4 + 2] = RGB[i * 3 + 2] * f; m0[i * 4 + 3] = 255;
+        }
+        const down = (src, n) => { const h = n >> 1, out = new Uint8ClampedArray(h * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) for (let c = 0; c < 4; c++) { const a = ((2 * y) * n + 2 * x) * 4 + c; out[(y * h + x) * 4 + c] = (src[a] + src[a + 4] + src[a + n * 4] + src[a + n * 4 + 4]) >> 2; } return out; };
+        const m1 = down(m0, 256), m2 = down(m1, 128);
+        return [m0, m1, m2];
+      }
+      const FLOOR_MIP = makeSurfHD(1), CEIL_MIP = makeSurfHD(2);
+      const FLOOR_TEX = FLOOR_MIP[2], CEIL_TEX = CEIL_MIP[2];
       let fcCanvas = null, fcCtx = null, fcImg = null;
       // Aydınlık salon: çanakların zemine/duvara vurduğu ışık bir kez hesaplanır (hücre başına 8x8)
       const LM = 8;
@@ -9042,10 +9146,13 @@ window.HERO3D = (function () {
       }
       function lightAt(m, x, y) { const n = MAP_SIZE * LM, ix = (x * LM) | 0, iy = (y * LM) | 0; return ix >= 0 && iy >= 0 && ix < n && iy < n ? m[iy * n + ix] : 0.5; }
 
+      let FC_DIV = 2;   // zemin/tavan çözünürlüğü: genişlik / FC_DIV (yavaş makinede otomatik 3'e iner)
+      let _fcT = 0, _fcN = 0, _fcLow = 0;
       function drawFloorCeil(width, height, horizon, fov, p) {
+        const t0 = performance.now();
         const lm = state.mapInfo && state.mapInfo.lit ? lightMap(state.mapInfo) : null;
         const tl = !lm && state.mapInfo ? ATMOS.pools(state.mapInfo) : null;
-        const fw = Math.max(96, width >> 2), fh = Math.max(64, height >> 1);
+        const fw = Math.max(120, Math.round(width / FC_DIV)), fh = Math.max(80, Math.round(height * (FC_DIV === 2 ? 0.5 : 0.4)));
         if (!fcCanvas || fcCanvas.width !== fw || fcCanvas.height !== fh) {
           fcCanvas = document.createElement("canvas"); fcCanvas.width = fw; fcCanvas.height = fh;
           fcCtx = fcCanvas.getContext("2d"); fcImg = fcCtx.createImageData(fw, fh);
@@ -9058,13 +9165,16 @@ window.HERO3D = (function () {
           const perp = a < 0.6 ? 99 : 0.5 * proj / a;
           const fac = Math.max(0, Math.min(1, (0.95 - perp * 0.17) * fl)) * (isFloor ? 1 : 0.85);
           let X = p.x + perp * (fx - rx * T), Y = p.y + perp * (fy - ry * T);
-          const sx = perp * rx * T * 2 / fw, sy = perp * ry * T * 2 / fw, tex = isFloor ? FLOOR_TEX : CEIL_TEX;
+          const sx = perp * rx * T * 2 / fw, sy = perp * ry * T * 2 / fw;
           let o = y * fw * 4;
-          if (isFloor && wat) { waterRow(d, o, fw, X, Y, sx, sy, perp, fac, tl, lm, tex, fx, fy); continue; }
+          if (isFloor && wat) { waterRow(d, o, fw, X, Y, sx, sy, perp, fac, tl, lm, FLOOR_TEX, fx, fy); continue; }
+          // satır başına mip seçimi: piksel başına düşen doku adımı
+          const step = Math.hypot(sx, sy) * 256, lv = step < 1.6 ? 0 : step < 3.2 ? 1 : 2;
+          const tex = (isFloor ? FLOOR_MIP : CEIL_MIP)[lv], ts = 256 >> lv, tm = ts - 1, tsh = 8 - lv;
           if (lm) {   // aydınlık salon: uzaklık yerine çanak ışığı belirler
             const dim = (isFloor ? 1 : 0.8) * fl * Math.max(0.6, 1 - perp * 0.025);
             for (let i = 0; i < fw; i++, o += 4, X += sx, Y += sy) {
-              const t = ((((Y * 64) | 0) & 63) << 6 | (((X * 64) | 0) & 63)) << 2, f = lightAt(lm, X, Y) * dim;
+              const t = ((((Y * ts) | 0) & tm) << tsh | (((X * ts) | 0) & tm)) << 2, f = lightAt(lm, X, Y) * dim;
               d[o] = tex[t] * f * 1.12; d[o + 1] = tex[t + 1] * f; d[o + 2] = tex[t + 2] * f * 0.82; d[o + 3] = 255;
             }
             continue;
@@ -9072,19 +9182,21 @@ window.HERO3D = (function () {
           if (tl) {   // koridorda el feneri + meşale havuzları
             const dim = (isFloor ? 0.95 : 0.75) * fl * Math.max(0, 1 - perp * 0.09);
             for (let i = 0; i < fw; i++, o += 4, X += sx, Y += sy) {
-              const t = ((((Y * 64) | 0) & 63) << 6 | (((X * 64) | 0) & 63)) << 2, g = lightAt(tl, X, Y) * dim, warm = g > fac, f = warm ? g : fac;
+              const t = ((((Y * ts) | 0) & tm) << tsh | (((X * ts) | 0) & tm)) << 2, g = lightAt(tl, X, Y) * dim, warm = g > fac, f = warm ? g : fac;
               d[o] = tex[t] * f * (warm ? 1.15 : 1); d[o + 1] = tex[t + 1] * f * (warm ? 0.95 : 1); d[o + 2] = tex[t + 2] * f * (warm ? 0.7 : 1); d[o + 3] = 255;
             }
             continue;
           }
           if (fac < 0.02) { for (let i = 0; i < fw; i++, o += 4) { d[o] = d[o + 1] = d[o + 2] = 0; d[o + 3] = 255; } continue; }
           for (let i = 0; i < fw; i++, o += 4, X += sx, Y += sy) {
-            const t = ((((Y * 64) | 0) & 63) << 6 | (((X * 64) | 0) & 63)) << 2;
+            const t = ((((Y * ts) | 0) & tm) << tsh | (((X * ts) | 0) & tm)) << 2;
             d[o] = tex[t] * fac; d[o + 1] = tex[t + 1] * fac; d[o + 2] = tex[t + 2] * fac; d[o + 3] = 255;
           }
         }
         fcCtx.putImageData(fcImg, 0, 0);
-        ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(fcCanvas, 0, 0, width, height); ctx.restore();
+        ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "low"; ctx.drawImage(fcCanvas, 0, 0, width, height); ctx.restore();
+        // yavaş makine koruması: zemin çizimi uzun sürerse çözünürlüğü düşür
+        _fcT += performance.now() - t0; if (++_fcN >= 90) { const avg = _fcT / _fcN; _fcT = 0; _fcN = 0; if (FC_DIV === 2 && avg > 7) { if (++_fcLow >= 2) FC_DIV = 3; } else _fcLow = 0; }
       }
 
       // --- KORKU: titreyen ışık, ani karartma, tehdit takibi ---
@@ -9100,6 +9212,13 @@ window.HERO3D = (function () {
 
       let _zb = null;
       const SHADE_STYLES = Array.from({ length: 33 }, (_, k) => `rgba(2, 0, 0, ${k / 32})`);
+      const SHADE_AO = SHADE_STYLES.map((st, k) => {   // karartma + üst/alt köşe gölgesi tek dokuda
+        const a = document.createElement("canvas"); a.width = 1; a.height = 64; const c = a.getContext("2d");
+        c.fillStyle = st; c.fillRect(0, 0, 1, 64);
+        const g = c.createLinearGradient(0, 0, 0, 64);
+        g.addColorStop(0, "rgba(0,0,0,.6)"); g.addColorStop(0.16, "rgba(0,0,0,0)"); g.addColorStop(0.82, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.55)");
+        c.fillStyle = g; c.fillRect(0, 0, 1, 64); return a;
+      });
       // Duvar süsleri: firavun maskesi, kanatlı güneş, kartuş, örümcek ağlı kuru kafa
       const WALL_AO = (() => {
         const a = document.createElement("canvas"); a.width = 1; a.height = 64;
@@ -9151,6 +9270,72 @@ window.HERO3D = (function () {
         c.globalCompositeOperation = "source-over";
         return decorAge(cv, n);
       });
+
+      // ===== GERÇEKÇİ DUVAR MEŞALESİ: demir tutucu + sargılı ahşap meşale + 12 kareli canlı alev =====
+      const TORCH = (() => {
+        const W = 64, H = 160;
+        const mk = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
+        // tutucu ve meşale gövdesi (alevsiz)
+        const base = mk(), b = base.getContext("2d");
+        b.fillStyle = "rgba(0,0,0,.35)"; b.beginPath(); b.ellipse(33, 132, 13, 22, 0, 0, 6.3); b.fill();   // duvardaki is gölgesi
+        let g = b.createLinearGradient(22, 0, 44, 0); g.addColorStop(0, "#1d1a17"); g.addColorStop(0.45, "#4a443c"); g.addColorStop(1, "#16130f");
+        b.fillStyle = g; b.beginPath(); b.roundRect(23, 112, 20, 38, 3); b.fill();
+        b.fillStyle = "#6b6358"; for (const [x, y] of [[27, 116], [39, 116], [27, 146], [39, 146]]) { b.beginPath(); b.arc(x, y, 1.6, 0, 6.3); b.fill(); }
+        b.strokeStyle = "#2a2621"; b.lineWidth = 4; b.lineCap = "round"; b.beginPath(); b.moveTo(33, 124); b.quadraticCurveTo(33, 104, 33, 96); b.stroke();
+        b.strokeStyle = "#5c554b"; b.lineWidth = 1.2; b.beginPath(); b.moveTo(32, 122); b.quadraticCurveTo(32, 104, 32, 97); b.stroke();
+        // ahşap sap (hafif eğik)
+        g = b.createLinearGradient(28, 0, 40, 0); g.addColorStop(0, "#2e1a0c"); g.addColorStop(0.45, "#6e4524"); g.addColorStop(1, "#24140a");
+        b.fillStyle = g; b.beginPath(); b.moveTo(29, 128); b.lineTo(36, 128); b.lineTo(38, 74); b.lineTo(30, 74); b.closePath(); b.fill();
+        b.strokeStyle = "rgba(20,10,4,.5)"; b.lineWidth = 0.7; for (let i = 0; i < 3; i++) { b.beginPath(); b.moveTo(31 + i * 2, 126); b.lineTo(32 + i * 2, 78); b.stroke(); }
+        // demir halka
+        g = b.createLinearGradient(25, 0, 42, 0); g.addColorStop(0, "#201c18"); g.addColorStop(0.5, "#6a6257"); g.addColorStop(1, "#1a1714");
+        b.fillStyle = g; b.fillRect(25, 92, 17, 7); b.fillStyle = "rgba(0,0,0,.5)"; b.fillRect(25, 99, 17, 1.5);
+        // yanık bez sargı (zift)
+        g = b.createLinearGradient(26, 0, 42, 0); g.addColorStop(0, "#140c06"); g.addColorStop(0.5, "#3a2412"); g.addColorStop(1, "#0f0904");
+        b.fillStyle = g; b.beginPath(); b.moveTo(27, 78); b.quadraticCurveTo(26, 66, 29, 60); b.lineTo(39, 60); b.quadraticCurveTo(42, 66, 41, 78); b.closePath(); b.fill();
+        b.strokeStyle = "rgba(110,70,30,.55)"; b.lineWidth = 1; for (let y = 64; y < 78; y += 3.5) { b.beginPath(); b.moveTo(27.5, y + 1.5); b.lineTo(40.5, y - 1); b.stroke(); }
+        b.fillStyle = "rgba(255,140,40,.55)"; b.fillRect(29, 60, 10, 2.5);   // kor
+        // farklı karanlık seviyeleri (gövde uzakta kararır, alev kararmaz)
+        const LV = [1, 0.78, 0.56, 0.36, 0.18], bases = LV.map((k) => {
+          const c = mk(), x = c.getContext("2d"); x.drawImage(base, 0, 0);
+          if (k < 1) { x.globalCompositeOperation = "source-atop"; x.fillStyle = `rgba(4,2,1,${1 - k})`; x.fillRect(0, 0, W, H); }
+          return c;
+        });
+        // alev kareleri: dönemli türbülans (sonsuz döngü), sıcak çekirdek → sarı → turuncu → kırmızı kenar
+        const NF = 12, flames = [];
+        const waves = []; let sd = 4177; const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+        for (let k = 0; k < 6; k++) waves.push([0.08 + r() * 0.22, 0.12 + r() * 0.3, 1 + (k % 3), r() * 6.28, 0.18 / (1 + k * 0.4)]);
+        for (let f = 0; f < NF; f++) {
+          const c = mk(), x = c.getContext("2d"), im = x.createImageData(W, 84), d = im.data, t = (f / NF) * Math.PI * 2;
+          for (let y = 0; y < 84; y++) for (let px = 0; px < W; px++) {
+            const h = (66 - y) / 54; if (h < -0.12 || h > 1.05) continue;   // 0: dip, 1: uç
+            let tb = 0; for (const [a, bb, c2, ph, am] of waves) tb += Math.sin(px * a + y * bb + t * c2 + ph) * am;
+            const sway = Math.sin(t + h * 2.2) * 2.2 * h + tb * 6 * h, cx = 34 + sway;
+            const wd = 11.5 * Math.pow(Math.max(0, 1 - h), 0.7) * (h < 0 ? 1 + h * 6 : 1) + 0.6;
+            let I = 1 - Math.abs(px - cx) / wd + tb * 0.9 - Math.max(0, h - 0.55) * 0.9; if (I <= 0) continue;
+            I = Math.min(1, I * (h < 0.08 ? 0.75 + h * 3 : 1));
+            let R, G, B, A;
+            if (I > 0.78) { R = 255; G = 246; B = 205; A = 1; }
+            else if (I > 0.5) { const q = (I - 0.5) / 0.28; R = 255; G = 190 + 56 * q; B = 70 + 135 * q; A = 0.95; }
+            else if (I > 0.22) { const q = (I - 0.22) / 0.28; R = 235 + 20 * q; G = 95 + 95 * q; B = 18 + 52 * q; A = 0.55 + 0.4 * q; }
+            else { const q = I / 0.22; R = 150 + 85 * q; G = 36 + 59 * q; B = 10 + 8 * q; A = 0.55 * q; }
+            const o = (y * W + px) * 4; d[o] = R; d[o + 1] = G; d[o + 2] = B; d[o + 3] = A * 255;
+          }
+          // sıcak hale
+          const hg = x.createRadialGradient(34, 52, 2, 34, 52, 30); hg.addColorStop(0, "rgba(255,150,50,.35)"); hg.addColorStop(1, "rgba(255,120,30,0)"); x.fillStyle = hg; x.fillRect(0, 14, W, 76);
+          const fc = document.createElement("canvas"); fc.width = W; fc.height = 84; fc.getContext("2d").putImageData(im, 0, 0); x.drawImage(fc, 0, 0);
+          // kıvılcım
+          for (let k = 0; k < 3; k++) { const ph = ((f / NF) + k / 3) % 1, sx = 34 + Math.sin(k * 2.1 + ph * 6) * 6, sy = 20 - ph * 22; if (sy > 0) { x.fillStyle = `rgba(255,${180 + k * 20},90,${0.9 * (1 - ph)})`; x.fillRect(sx, sy, 1.4, 1.4); } }
+          flames.push(c);
+        }
+        // duvara vuran ışık: alev hizasında tepe yapan dikey gradyan
+        const glow = document.createElement("canvas"); glow.width = 1; glow.height = 64;
+        const gx = glow.getContext("2d"), gg = gx.createLinearGradient(0, 0, 0, 64);
+        gg.addColorStop(0, "rgba(255,130,30,0)"); gg.addColorStop(0.12, "rgba(255,140,40,.55)"); gg.addColorStop(0.28, "rgba(255,150,45,1)"); gg.addColorStop(0.5, "rgba(255,120,30,.55)"); gg.addColorStop(0.8, "rgba(255,110,25,.12)"); gg.addColorStop(1, "rgba(255,100,20,0)");
+        gx.fillStyle = gg; gx.fillRect(0, 0, 1, 64);
+        const lvOf = (shade) => (shade > 0.85 ? 0 : shade > 0.64 ? 1 : shade > 0.44 ? 2 : shade > 0.25 ? 3 : 4);
+        return { bases, flames, glow, lvOf, W, H };
+      })();
 
       // ===== GERÇEKÇİ SU: dalga eğimleri, ışık parıltısı, altında seçilen zemin, duvar ve meşale yansımaları =====
       let WATER_N = null, _wref = [];
@@ -9321,8 +9506,10 @@ window.HERO3D = (function () {
           const shade = (lit
             ? Math.min(1, lightAt(lightMap(state.mapInfo), p.x + rayDirX * (perpWallDist - 0.05), p.y + rayDirY * (perpWallDist - 0.05)) * flicker * Math.max(0.7, 1 - perpWallDist * 0.02))
             : Math.max(0.02, Math.min(1, (0.95 - perpWallDist * 0.17) * flicker), lightAt(ATMOS.pools(state.mapInfo), p.x + rayDirX * (perpWallDist - 0.05), p.y + rayDirY * (perpWallDist - 0.05)) * flicker * Math.max(0, 1 - perpWallDist * 0.09))) * (side === 1 ? (lit ? 0.82 : 0.7) : 1);
+          const sk = Math.min(32, Math.round(Math.max(0, 1 - shade) * 32)), dark = sk >= 32 && !_W;
           const wtx = wallTexFor(wallType, mapX, mapY, lineHeight, side), wn = wtx.width;
-          ctx.drawImage(wtx, Math.min(wn - 1, Math.floor(wallX * wn)), 0, 1, wn,
+          if (dark) { ctx.fillStyle = "#020000"; ctx.fillRect(i * stripWidth, drawStart, stripWidth, lineHeight); }
+          else ctx.drawImage(wtx, Math.min(wn - 1, Math.floor(wallX * wn)), 0, 1, wn,
             i * stripWidth, drawStart, stripWidth, lineHeight);
           if (_W) {
             const r = _W[i] || (_W[i] = [null, 0, 0, 0, 0, 0]);
@@ -9330,32 +9517,31 @@ window.HERO3D = (function () {
             r[5] = wallType < 3 && (mapX + mapY) % (lit ? 2 : 3) === 0 ? Math.max(0, 0.3 - Math.abs(wallX - 0.5)) * flicker * shade : 0;
             ctx.drawImage(WALL_WET, 0, 0, 1, 64, i * stripWidth, drawStart, stripWidth, lineHeight);
           }
-          if (!_wPanel && wallType < 3 && (mapX + mapY) % 3 !== 0 && (mapX * 5 + mapY * 3) % 3 === 0) {
+          if (!dark && !_wPanel && wallType < 3 && (mapX + mapY) % 3 !== 0 && (mapX * 5 + mapY * 3) % 3 === 0) {
             ctx.drawImage(DECOR[(mapX * 3 + mapY) % 4], Math.min(255, Math.floor(wallX * 256)), 0, 1, 256,
               i * stripWidth, drawStart, stripWidth, lineHeight);
           }
-          ctx.drawImage(WALL_AO, 0, 0, 1, 64, i * stripWidth, drawStart, stripWidth, lineHeight);
-          const ce = Math.min(wallX, 1 - wallX);
-          if (ce < 0.05) { ctx.fillStyle = `rgba(0,0,0,${(0.05 - ce) * 9})`; ctx.fillRect(i * stripWidth, drawStart, stripWidth, lineHeight); }
-          ctx.fillStyle = SHADE_STYLES[Math.min(32, Math.round(Math.max(0, 1 - shade) * 32))];
-          ctx.fillRect(i * stripWidth, drawStart, stripWidth, lineHeight);
+          if (!dark) {
+            ctx.drawImage(SHADE_AO[sk], 0, 0, 1, 64, i * stripWidth, drawStart, stripWidth, lineHeight);
+            const ce = Math.min(wallX, 1 - wallX);
+            if (ce < 0.05) { ctx.fillStyle = `rgba(0,0,0,${(0.05 - ce) * 9})`; ctx.fillRect(i * stripWidth, drawStart, stripWidth, lineHeight); }
+          }
           if (_ZF) { const fk = _Z.fk(perpWallDist); if (fk > 0) { ctx.fillStyle = _ZF[fk]; ctx.fillRect(i * stripWidth, drawStart, stripWidth, lineHeight); } }
 
           if (wallType < 3 && (mapX + mapY) % (lit ? 2 : 3) === 0) {   // taht odasında meşaleler daha sık
-            const off = Math.abs(wallX - 0.5);
-            const x = i * stripWidth;
+            const off = Math.abs(wallX - 0.5), x = i * stripWidth;
             if (off < 0.3) {
-              ctx.fillStyle = `rgba(255, 130, 30, ${(0.3 - off) * 0.7 * flicker * shade})`;
-              ctx.fillRect(x, drawStart + lineHeight * 0.1, stripWidth, lineHeight * 0.6);
+              ctx.globalAlpha = Math.min(1, (0.3 - off) * 0.8 * flicker * shade);
+              ctx.drawImage(TORCH.glow, 0, 0, 1, 64, x, drawStart, stripWidth, lineHeight * 0.75);
+              ctx.globalAlpha = 1;
             }
-            if (off < 0.06) {
-              ctx.fillStyle = "#2b1a0a";
-              ctx.fillRect(x, drawStart + lineHeight * 0.4, stripWidth, lineHeight * 0.16);
-              const f = (1 - off / 0.06) * (0.11 + 0.035 * Math.sin(performance.now() / 70 + mapX * 3 + i));
-              ctx.fillStyle = "#ff7a18";
-              ctx.fillRect(x, drawStart + lineHeight * (0.41 - f), stripWidth, lineHeight * f);
-              ctx.fillStyle = "#ffe27a";
-              ctx.fillRect(x, drawStart + lineHeight * (0.41 - f * 0.5), stripWidth, lineHeight * f * 0.5);
+            if (off < 0.12 && lineHeight > 6) {
+              const col = Math.max(0, Math.min(TORCH.W - 1, Math.floor((wallX - 0.38) / 0.24 * TORCH.W))), ty = drawStart + lineHeight * 0.12, th = lineHeight * 0.5;
+              ctx.drawImage(TORCH.bases[TORCH.lvOf(shade)], col, 0, 1, TORCH.H, x, ty, stripWidth, th);
+              const fr = TORCH.flames[((performance.now() / 65 + mapX * 3 + mapY * 7) | 0) % TORCH.flames.length];
+              ctx.globalAlpha = Math.min(1, 0.75 + 0.25 * flicker);
+              ctx.drawImage(fr, col, 0, 1, TORCH.H, x, ty, stripWidth, th);
+              ctx.globalAlpha = 1;
             }
           }
         }
@@ -9836,34 +10022,155 @@ window.HERO3D = (function () {
       }
 
       // Can (+) ve Cephane paketleri
-      function drawPickupSprite(c, item, sx, sy, size) {
-        const floatY = sy + size * 0.25 + Math.sin(item.phase) * (size * 0.12);
-        const boxSize = Math.max(8, size * 0.55);
-
-        c.save();
-        c.translate(sx, floatY);
-
-        const isHealth = item.type === "health";
-        c.fillStyle = isHealth ? "rgba(16, 185, 129, 0.9)" : "rgba(245, 158, 11, 0.92)";
-        c.strokeStyle = "#ffffff";
-        c.lineWidth = Math.max(1, boxSize * 0.08);
-
-        c.beginPath();
-        c.roundRect(-boxSize * 0.5, -boxSize * 0.5, boxSize, boxSize, 4);
-        c.fill();
-        c.stroke();
-
-        // Sembol (+ veya mermi çizgisi)
-        c.fillStyle = "#061018";
-        if (isHealth) {
-          const t = Math.max(2, boxSize * 0.22);
-          c.fillRect(-t * 0.5, -boxSize * 0.32, t, boxSize * 0.64);
-          c.fillRect(-boxSize * 0.32, -t * 0.5, boxSize * 0.64, t);
-        } else {
-          const t = Math.max(2, boxSize * 0.18);
-          c.fillRect(-boxSize * 0.28, -t * 0.5, boxSize * 0.56, t);
+      // ================= GERÇEKÇİ EŞYALAR: bir kez çizilir, ışığa göre kararır =================
+      const PROP = (() => {
+        const mk = (w, h, fn) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d"); fn(x, w, h); return cv; };
+        let _s = 9127; const r = () => { _s = (_s * 9301 + 49297) % 233280; return _s / 233280; };
+        function grain(cv, amt, seed) {
+          const x = cv.getContext("2d"), im = x.getImageData(0, 0, cv.width, cv.height), d = im.data; let s = seed;
+          for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; s = (s * 1103515245 + 12345) & 0x7fffffff; const n = ((s >> 8) & 255) / 255 - 0.5; d[i] += n * amt; d[i + 1] += n * amt; d[i + 2] += n * amt; }
+          x.putImageData(im, 0, 0);
         }
+        const shadow = (x, cx, cy, rx, ry, a) => { x.save(); x.translate(cx, cy); x.scale(1, ry / rx); const g = x.createRadialGradient(0, 0, 1, 0, 0, rx); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.beginPath(); x.arc(0, 0, rx, 0, 6.3); x.fill(); x.restore(); };
+        const poly = (x, pts, fill) => { x.beginPath(); x.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) x.lineTo(pts[i], pts[i + 1]); x.closePath(); x.fillStyle = fill; x.fill(); };
+        const lin = (x, x0, y0, x1, y1, a, b) => { const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+        const scratches = (x, x0, y0, w, h, n, col) => { x.save(); x.beginPath(); x.rect(x0, y0, w, h); x.clip(); x.strokeStyle = col; x.lineWidth = 0.8; for (let i = 0; i < n; i++) { const sx = x0 + r() * w, sy = y0 + r() * h, a = (r() - 0.5) * 1.2, l = 3 + r() * 14; x.globalAlpha = 0.25 + r() * 0.45; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l); x.stroke(); } x.restore(); };
+        const rust = (x, x0, y0, w, h, n) => { for (let i = 0; i < n; i++) { const cx = x0 + r() * w, cy = y0 + r() * h, rr = 1.5 + r() * 4, g = x.createRadialGradient(cx, cy, 0, cx, cy, rr); g.addColorStop(0, "rgba(96,46,18,.75)"); g.addColorStop(1, "rgba(96,46,18,0)"); x.fillStyle = g; x.fillRect(cx - rr, cy - rr, rr * 2, rr * 2); } };
 
+        // cephane: zeytin yeşili çelik mühimmat kutusu
+        const ammo = mk(170, 130, (x) => {
+          shadow(x, 88, 118, 82, 14, 0.6);
+          poly(x, [15, 60, 135, 60, 135, 118, 15, 118], lin(x, 0, 60, 0, 118, "#666d3a", "#383d1f"));
+          poly(x, [15, 60, 135, 60, 160, 40, 40, 40], lin(x, 40, 40, 135, 60, "#7d8648", "#5d6436"));
+          poly(x, [135, 60, 160, 40, 160, 98, 135, 118], lin(x, 135, 0, 160, 0, "#3b411f", "#2a2e16"));
+          x.fillStyle = "rgba(255,255,220,.10)"; x.fillRect(15, 60, 120, 9); x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(15, 69, 120, 1.5);
+          x.strokeStyle = "rgba(230,235,190,.35)"; x.lineWidth = 1; x.beginPath(); x.moveTo(15, 60.5); x.lineTo(135, 60.5); x.lineTo(160, 40.5); x.stroke();
+          x.strokeStyle = "#20230f"; x.lineWidth = 5; x.lineCap = "round"; x.beginPath(); x.moveTo(70, 52); x.lineTo(112, 52); x.stroke();
+          x.strokeStyle = "rgba(200,205,160,.35)"; x.lineWidth = 1.2; x.beginPath(); x.moveTo(71, 50); x.lineTo(111, 50); x.stroke();
+          poly(x, [141, 64, 152, 56, 152, 76, 141, 84], "#4d5428"); x.fillStyle = "rgba(220,220,180,.25)"; x.fillRect(141, 64, 2, 20);
+          x.fillStyle = "rgba(222,196,92,.82)"; x.font = "bold 14px monospace"; x.textAlign = "center"; x.fillText("9 MM", 75, 92);
+          x.font = "bold 8px monospace"; x.fillText("CEPHANE · LOT 84-117", 75, 106);
+          scratches(x, 15, 60, 120, 58, 26, "#b9b8a2"); scratches(x, 40, 40, 120, 20, 12, "#c8c7b0"); rust(x, 15, 60, 145, 58, 9);
+        });
+        grain(ammo, 14, 77);
+
+        // sağlık: haki kanvas ilk yardım çantası, Kızılay hilali
+        const med = mk(160, 120, (x) => {
+          shadow(x, 82, 110, 76, 12, 0.6);
+          poly(x, [20, 44, 128, 44, 146, 30, 38, 30], lin(x, 38, 30, 128, 44, "#7f7c52", "#66643f"));
+          poly(x, [128, 44, 146, 30, 146, 92, 128, 108], lin(x, 128, 0, 146, 0, "#4a4930", "#383722"));
+          x.beginPath(); x.moveTo(20, 44); x.lineTo(128, 44); x.lineTo(128, 102); x.quadraticCurveTo(128, 108, 122, 108); x.lineTo(26, 108); x.quadraticCurveTo(20, 108, 20, 102); x.closePath(); x.fillStyle = lin(x, 0, 44, 0, 108, "#6e6c45", "#4b4a2e"); x.fill();
+          x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.moveTo(20, 44); x.lineTo(128, 44); x.lineTo(128, 70); x.quadraticCurveTo(74, 80, 20, 70); x.closePath(); x.fill();
+          x.beginPath(); x.moveTo(20, 44); x.lineTo(128, 44); x.lineTo(128, 66); x.quadraticCurveTo(74, 76, 20, 66); x.closePath(); x.fillStyle = lin(x, 0, 44, 0, 74, "#7a7850", "#5f5d3b"); x.fill();
+          x.setLineDash([2.5, 2.5]); x.strokeStyle = "rgba(40,38,20,.8)"; x.lineWidth = 0.9; x.beginPath(); x.moveTo(24, 48); x.lineTo(124, 48); x.moveTo(24, 63); x.quadraticCurveTo(74, 72, 124, 63); x.moveTo(24, 104); x.lineTo(124, 104); x.stroke(); x.setLineDash([]);
+          x.fillStyle = "#3a3820"; x.fillRect(70, 62, 9, 22); x.fillStyle = "#8a7440"; x.fillRect(69, 80, 11, 7); x.fillStyle = "#2a2412"; x.fillRect(72, 82, 5, 3);
+          x.fillStyle = "#ddd6c0"; x.beginPath(); x.arc(74, 94, 11, 0, 6.3); x.fill(); x.strokeStyle = "rgba(60,50,30,.5)"; x.lineWidth = 1; x.stroke();
+          x.fillStyle = "#b3261e"; x.beginPath(); x.arc(73, 94, 7.5, 0, 6.3); x.fill(); x.fillStyle = "#ddd6c0"; x.beginPath(); x.arc(76, 93, 6.2, 0, 6.3); x.fill();
+          x.globalAlpha = 0.12; for (let i = 0; i < 40; i++) { x.fillStyle = r() < 0.5 ? "#000" : "#fff"; x.fillRect(20 + r() * 108, 30 + r() * 78, 1, 1 + r() * 3); } x.globalAlpha = 1;
+          const g = x.createRadialGradient(40, 100, 1, 40, 100, 22); g.addColorStop(0, "rgba(40,24,10,.45)"); g.addColorStop(1, "rgba(40,24,10,0)"); x.fillStyle = g; x.fillRect(18, 78, 44, 32);
+        });
+        grain(med, 18, 31);
+
+        // belge: yerde yatan sararmış daktilo kâğıdı; gizli olanı kırmızı dosyayla
+        const paper = (secret) => mk(150, 90, (x) => {
+          shadow(x, 76, 58, 70, 26, 0.45);
+          if (secret) { x.save(); x.setTransform(1.1, -0.06, 0.16, 0.5, 18, 34); x.fillStyle = "#7d2216"; x.fillRect(-4, -4, 108, 104); x.fillStyle = "#6a1c12"; x.fillRect(70, -12, 30, 10); x.restore(); }
+          x.save(); x.setTransform(1.06, -0.1, 0.12, 0.5, 14 + (secret ? 10 : 0), 30);
+          const g = x.createLinearGradient(0, 0, 100, 100); g.addColorStop(0, "#e2d4a8"); g.addColorStop(0.6, "#cdbb88"); g.addColorStop(1, "#a89263"); x.fillStyle = g;
+          x.beginPath(); x.moveTo(0, 0); x.lineTo(100, 0); x.lineTo(100, 88); x.lineTo(90, 100); x.lineTo(0, 100); x.closePath(); x.fill();
+          x.fillStyle = "rgba(90,70,40,.25)"; x.fillRect(0, 48, 100, 3); x.fillStyle = "rgba(255,250,230,.25)"; x.fillRect(0, 51, 100, 2);
+          x.fillStyle = "rgba(40,34,30,.72)"; for (let ln = 0; ln < 9; ln++) { let px = 10; const py = 12 + ln * 9; const end = ln === 8 ? 52 : 88 - r() * 10; while (px < end) { const w = 3 + r() * 9; x.fillRect(px, py, w, 2.4); px += w + 2.5; } }
+          x.strokeStyle = "rgba(110,70,30,.35)"; x.lineWidth = 2.2; x.beginPath(); x.ellipse(72, 70, 13, 12, 0, 0.3, 5.8); x.stroke();
+          if (secret) { x.save(); x.translate(64, 22); x.rotate(-0.25); x.strokeStyle = "rgba(170,30,20,.75)"; x.lineWidth = 2; x.strokeRect(-24, -9, 48, 18); x.fillStyle = "rgba(170,30,20,.75)"; x.font = "bold 13px monospace"; x.textAlign = "center"; x.fillText("GİZLİ", 0, 5); x.restore(); }
+          x.fillStyle = "rgba(60,40,20,.35)"; x.beginPath(); x.moveTo(100, 88); x.lineTo(90, 100); x.lineTo(92, 90); x.closePath(); x.fill();
+          x.restore();
+        });
+        const doc = paper(false), docS = paper(true); grain(doc, 12, 5); grain(docS, 12, 6);
+
+        // kalıntı sandığı: koyu ahşap, altın kaplama bantlar, ankh kakması
+        const chest = mk(190, 130, (x) => {
+          shadow(x, 96, 120, 90, 14, 0.6);
+          poly(x, [20, 52, 150, 52, 150, 116, 20, 116], lin(x, 0, 52, 0, 116, "#5c3a1c", "#2f1c0c"));
+          poly(x, [20, 52, 150, 52, 175, 32, 45, 32], lin(x, 45, 32, 150, 52, "#73502a", "#4e3218"));
+          poly(x, [150, 52, 175, 32, 175, 98, 150, 116], lin(x, 150, 0, 175, 0, "#33200e", "#22150a"));
+          x.strokeStyle = "rgba(20,10,4,.55)"; x.lineWidth = 0.8; for (let i = 0; i < 14; i++) { const y0 = 56 + i * 4.3 + r() * 2; x.beginPath(); x.moveTo(20, y0); for (let xx = 20; xx <= 150; xx += 10) x.lineTo(xx, y0 + Math.sin(xx * 0.07 + i) * 1.2); x.stroke(); }
+          const gold = lin(x, 0, 52, 0, 116, "#e6c25a", "#8a6420");
+          x.fillStyle = gold; x.fillRect(38, 52, 9, 64); x.fillRect(123, 52, 9, 64); x.fillRect(20, 52, 130, 5); x.fillRect(20, 110, 130, 6);
+          poly(x, [20, 52, 150, 52, 154, 49, 24, 49], "#f0d27a");
+          x.fillStyle = "#e2bb52"; x.beginPath(); x.ellipse(85, 74, 6, 7, 0, 0, 6.3); x.fill(); x.fillStyle = "#3a2410"; x.beginPath(); x.ellipse(85, 74, 3, 4, 0, 0, 6.3); x.fill();
+          x.fillStyle = "#e2bb52"; x.fillRect(83, 80, 4, 22); x.fillRect(76, 82, 18, 4);
+          x.fillStyle = "rgba(255,240,190,.5)"; x.fillRect(38, 52, 2, 64); x.fillRect(123, 52, 2, 64);
+          scratches(x, 20, 52, 130, 64, 14, "#2a1404"); x.globalCompositeOperation = "multiply"; rust(x, 20, 52, 130, 64, 6); x.globalCompositeOperation = "source-over";
+        });
+        grain(chest, 16, 9);
+
+        // kaset: yerde yatan kara ses kaseti
+        const tape = mk(120, 64, (x) => {
+          shadow(x, 60, 44, 56, 16, 0.5);
+          x.save(); x.setTransform(1.0, -0.04, 0.22, 0.46, 10, 18);
+          x.fillStyle = "#1c1a18"; x.beginPath(); x.roundRect(0, 0, 100, 64, 4); x.fill();
+          x.fillStyle = "#cbb98c"; x.fillRect(7, 6, 86, 34); x.fillStyle = "#a8332a"; x.fillRect(7, 6, 86, 5);
+          x.fillStyle = "rgba(30,30,60,.8)"; x.font = "italic 10px serif"; x.fillText("Kuzgun", 12, 22);
+          x.fillStyle = "#0b0a09"; x.beginPath(); x.roundRect(26, 24, 48, 14, 6); x.fill();
+          x.fillStyle = "#4a2c18"; x.beginPath(); x.arc(37, 31, 6, 0, 6.3); x.arc(63, 31, 4.5, 0, 6.3); x.fill();
+          x.fillStyle = "#e8e2d0"; x.beginPath(); x.arc(37, 31, 2.6, 0, 6.3); x.arc(63, 31, 2.6, 0, 6.3); x.fill();
+          x.fillStyle = "#2a2724"; x.beginPath(); x.moveTo(20, 64); x.lineTo(28, 46); x.lineTo(72, 46); x.lineTo(80, 64); x.fill();
+          x.fillStyle = "#77736a"; for (const [a, b] of [[4, 4], [96, 4], [4, 60], [96, 60], [50, 54]]) { x.beginPath(); x.arc(a, b, 1.6, 0, 6.3); x.fill(); }
+          x.strokeStyle = "rgba(255,255,255,.18)"; x.lineWidth = 1; x.strokeRect(0.5, 0.5, 99, 63);
+          x.restore();
+        });
+        grain(tape, 10, 13);
+
+        // zula: iple bağlanmış eski çuval
+        const sack = mk(130, 110, (x) => {
+          shadow(x, 66, 100, 60, 11, 0.6);
+          x.beginPath(); x.moveTo(30, 100); x.bezierCurveTo(8, 96, 12, 50, 40, 36); x.quadraticCurveTo(52, 30, 58, 22); x.lineTo(74, 22); x.quadraticCurveTo(80, 30, 92, 36); x.bezierCurveTo(122, 52, 122, 96, 100, 100); x.closePath();
+          const g = x.createRadialGradient(56, 58, 6, 66, 70, 60); g.addColorStop(0, "#8f7650"); g.addColorStop(0.7, "#6a5434"); g.addColorStop(1, "#3e3020"); x.fillStyle = g; x.fill();
+          x.save(); x.clip(); x.globalAlpha = 0.22; x.strokeStyle = "#2a1e10"; x.lineWidth = 0.7; for (let i = 0; i < 70; i += 2.4) { x.beginPath(); x.moveTo(0, 20 + i); x.lineTo(130, 24 + i); x.stroke(); x.beginPath(); x.moveTo(10 + i * 1.6, 20); x.lineTo(6 + i * 1.6, 110); x.stroke(); } x.globalAlpha = 1;
+          x.strokeStyle = "rgba(30,20,8,.5)"; x.lineWidth = 2; x.beginPath(); x.moveTo(44, 46); x.quadraticCurveTo(58, 70, 50, 96); x.moveTo(84, 44); x.quadraticCurveTo(76, 72, 86, 96); x.stroke(); x.restore();
+          x.fillStyle = "#6c5a38"; x.beginPath(); x.moveTo(56, 22); x.lineTo(50, 8); x.lineTo(64, 14); x.lineTo(70, 4); x.lineTo(76, 14); x.lineTo(84, 10); x.lineTo(76, 22); x.closePath(); x.fill();
+          x.strokeStyle = "#b39a62"; x.lineWidth = 3; x.beginPath(); x.moveTo(54, 24); x.quadraticCurveTo(66, 28, 78, 24); x.stroke(); x.strokeStyle = "#5a4826"; x.lineWidth = 1; x.stroke();
+          x.strokeStyle = "#b39a62"; x.lineWidth = 2; x.beginPath(); x.moveTo(78, 24); x.quadraticCurveTo(90, 34, 86, 44); x.stroke();
+        });
+        grain(sack, 16, 21);
+
+        // ışık: uzaklık + salonun meşale/çanak ışığı + titreme
+        function light(ox, oy) {
+          const p = state.player, d = Math.hypot(ox - p.x, oy - p.y); let li = Math.max(0.1, Math.min(1, 1.12 - d * 0.12));
+          const inf = state.mapInfo;
+          try { if (inf && inf.lit) li = Math.max(li, Math.min(1, lightAt(lightMap(inf), ox, oy))); else if (inf) { const tl = ATMOS.pools(inf); if (tl) li = Math.max(li, Math.min(1, lightAt(tl, ox, oy))); } } catch (_) {}
+          return Math.max(0.06, li * Math.min(1.05, frameFlicker));
+        }
+        const scr = document.createElement("canvas"), sc = scr.getContext("2d");
+        function blit(c, img, x, y, w, h, li) {
+          if (w < 2 || h < 2) return;
+          c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+          if (li >= 0.98) { c.drawImage(img, x, y, w, h); return; }
+          if (scr.width !== img.width || scr.height !== img.height) { scr.width = img.width; scr.height = img.height; }
+          sc.globalCompositeOperation = "source-over"; sc.clearRect(0, 0, img.width, img.height); sc.drawImage(img, 0, 0);
+          sc.globalCompositeOperation = "source-atop"; sc.fillStyle = `rgba(3,2,1,${(1 - li).toFixed(3)})`; sc.fillRect(0, 0, img.width, img.height);
+          c.drawImage(scr, x, y, w, h);
+        }
+        // bulunabilsin diye: üstünde çok hafif, nabız gibi bir parıltı
+        function glint(c, x, y, s, a) {
+          if (s < 2) return; c.save(); c.globalCompositeOperation = "lighter"; c.globalAlpha = a;
+          const g = c.createRadialGradient(x, y, 0, x, y, s); g.addColorStop(0, "rgba(255,225,150,.9)"); g.addColorStop(0.25, "rgba(255,200,110,.35)"); g.addColorStop(1, "rgba(255,180,80,0)"); c.fillStyle = g; c.fillRect(x - s, y - s, s * 2, s * 2);
+          c.fillStyle = "rgba(255,240,200,.8)"; c.fillRect(x - s * 0.6, y - 0.5, s * 1.2, 1); c.fillRect(x - 0.5, y - s * 0.6, 1, s * 1.2); c.restore();
+        }
+        // nesneyi zemine oturt: genişlik = spriteSize * k
+        function put(c, img, o, sx, floor, size, k, glow) {
+          const w = size * k, h = w * img.height / img.width, li = light(o.x, o.y);
+          blit(c, img, sx - w / 2, floor - h * 0.94, w, h, li);
+          if (glow) { const t = performance.now() / 420 + (o.x + o.y) * 3; glint(c, sx + w * 0.18, floor - h * 0.7, w * 0.22, (0.18 + 0.22 * Math.max(0, Math.sin(t))) * glow); }
+        }
+        return { ammo, med, doc, docS, chest, tape, sack, put, light, blit };
+      })();
+
+      // Can ve cephane paketleri (gerçekçi: yerde duran kutu ve çanta)
+      function drawPickupSprite(c, item, sx, sy, size) {
+        const spriteSize = size / 0.45, floor = sy + spriteSize * 0.5, isHealth = item.type === "health";
+        c.save();
+        PROP.put(c, isHealth ? PROP.med : PROP.ammo, item, sx, floor, spriteSize, isHealth ? 0.3 : 0.32, 1);
         c.restore();
       }
 
@@ -10260,9 +10567,9 @@ window.HERO3D = (function () {
         const stage = document.getElementById("game-stage");
         const rect = stage.getBoundingClientRect();
         const touch = document.body.classList.contains("dev-mobile");
-        const sc = (window.devicePixelRatio > 1.5 ? 0.65 : 0.75) * (state.resScale || 1);
+        const sc = (window.devicePixelRatio > 1.5 ? 0.8 : 1) * (state.resScale || 1);
         let w = Math.floor(rect.width * sc), h = Math.floor(rect.height * sc);
-        const maxW = touch ? 520 : (rect.width > 1400 ? 1280 : 960);
+        const maxW = touch ? 640 : (rect.width > 1400 ? 1600 : 1280);
         if (w > maxW) { h = Math.floor(h * maxW / w); w = maxW; }
         canvas.width = Math.max(240, w);
         canvas.height = Math.max(150, h);
@@ -10280,8 +10587,9 @@ window.HERO3D = (function () {
           if (state.mode === "playing" && !state.resFixed && timestamp > (state._resAt || 0)) {
             state._resAt = timestamp + 1500;
             const cur = state.resScale || 1;
-            if (state._ft > 27 && cur > 0.5) { state.resScale = Math.max(0.5, cur - 0.12); resizeCanvas(); }
-            else if (state._ft < 14.5 && cur < 1) { state.resScale = Math.min(1, cur + 0.06); resizeCanvas(); }
+            if (state._ft > 20.5 && cur > 0.5) { state.resScale = Math.max(0.5, cur - 0.1); state._resUp = 0; resizeCanvas(); }
+            else if (state._ft < 17.6 && cur < 1) { if ((state._resUp = (state._resUp || 0) + 1) >= 3) { state._resUp = 0; state.resScale = Math.min(1, cur + 0.05); resizeCanvas(); } }
+            else state._resUp = 0;
           }
         }
         update(dt);
@@ -11215,15 +11523,9 @@ window.HERO3D = (function () {
               c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
             }
           } else if (o.t === "doc") {
-            const w = size * 0.2, h = size * 0.13, y = floor - h - size * 0.02;
-            c.globalAlpha = 0.35 + 0.3 * pulse; const g = c.createRadialGradient(sx, y + h / 2, 1, sx, y + h / 2, w); g.addColorStop(0, "#ffdc80"); g.addColorStop(1, "rgba(255,200,80,0)"); c.fillStyle = g; c.fillRect(sx - w, y + h / 2 - w, w * 2, w * 2);
-            c.globalAlpha = 1; c.fillStyle = DOCS[o.id][1] === "s" ? "#a8321f" : "#d9c492"; c.beginPath(); c.moveTo(sx - w / 2, y + h * 0.2); c.lineTo(sx + w * 0.4, y); c.lineTo(sx + w / 2, y + h * 0.8); c.lineTo(sx - w * 0.4, y + h); c.fill();
-            c.strokeStyle = "#3b2408"; c.lineWidth = Math.max(1, size * 0.005); for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(sx - w * 0.3, y + h * (0.2 + i * 0.18)); c.lineTo(sx + w * 0.3, y + h * (0.08 + i * 0.18)); c.stroke(); }
+            PROP.put(c, DOCS[o.id][1] === "s" ? PROP.docS : PROP.doc, o, sx, floor, size, 0.3, 1.2);
           } else {
-            const w = size * 0.36, h = size * 0.2, y = floor - h;
-            c.fillStyle = "#5a3810"; c.fillRect(sx - w / 2, y, w, h); c.fillStyle = "#d0a030"; c.fillRect(sx - w / 2, y, w, h * 0.22); c.fillRect(sx - w * 0.06, y, w * 0.12, h * 0.6);
-            c.strokeStyle = "#1a0e02"; c.lineWidth = Math.max(1, size * 0.008); c.strokeRect(sx - w / 2, y, w, h);
-            c.fillStyle = `rgba(255,220,120,${0.3 + 0.4 * pulse})`; c.fillRect(sx - w * 0.04, y + h * 0.3, w * 0.08, h * 0.12);
+            PROP.put(c, PROP.chest, o, sx, floor, size, 0.4, 1);
           }
           c.restore();
         }
@@ -11512,11 +11814,17 @@ window.HERO3D = (function () {
           const p = state.player, info = state.mapInfo; if (!info) return;
           crackle -= dt; far -= dt;
           if (crackle <= 0) {   // en yakın ateşin çıtırtısı: uzaklaştıkça kısılır
-            let near = 99;
-            for (const [x, y] of info.braziers || torches(info)) near = Math.min(near, Math.hypot(x - p.x, y - p.y));
-            const v = Math.max(0, 1 - near / 4);
-            if (v > 0) { audio.noise(0, 0.025 + Math.random() * 0.03, 0.22 * v * Math.random(), "highpass", 2200 + Math.random() * 2500, 1500, 0.001); if (Math.random() < 0.3) audio.noise(0, 0.4, 0.05 * v, "lowpass", 700, 300, 0.15); }
-            crackle = 0.05 + Math.random() * 0.22;
+            let near = 99, nx = 0, ny = 0;
+            for (const [x, y] of info.braziers || torches(info)) { const dd = Math.hypot(x - p.x, y - p.y); if (dd < near) { near = dd; nx = x; ny = y; } }
+            const v = Math.max(0, 1 - near / 3.5);
+            if (v > 0) {
+              const src = { x: nx, y: ny }, back = audio.behind(src);
+              audio.fx({ pan: audio.panOf(src), lp: back ? 700 : 0, g: v * (back ? 0.6 : 1) }, () => {
+                audio.noise(0, 0.55, 0.035, "lowpass", 520, 160, 0.2);                                    // ateşin yumuşak uğultusu
+                if (Math.random() < 0.35) audio.noise(Math.random() * 0.3, 0.018 + Math.random() * 0.02, 0.05 + Math.random() * 0.05, "bandpass", 1300 + Math.random() * 1400, 900, 0.004);   // ara sıra tek bir çıt
+              });
+            }
+            crackle = 0.45 + Math.random() * 0.5;
           }
           if (far <= 0 && !(window.__ZONE && window.__ZONE.on())) {       // uzaktan taş gürültüsü, kum akışı, koridor rüzgârı
             const r = Math.random();
@@ -13904,14 +14212,9 @@ window.HERO3D = (function () {
             }
             o.seenT = performance.now();
           } else if (o.t === "s_tape") {
-            c.fillStyle = "#1c1a16"; c.fillRect(sx - size * 0.1, fl - size * 0.08, size * 0.2, size * 0.08);
-            c.fillStyle = "#c9b27a"; c.fillRect(sx - size * 0.075, fl - size * 0.07, size * 0.15, size * 0.035);
-            c.fillStyle = "#0c0a08"; c.beginPath(); c.arc(sx - size * 0.04, fl - size * 0.04, size * 0.016, 0, TAU); c.arc(sx + size * 0.04, fl - size * 0.04, size * 0.016, 0, TAU); c.fill();
-            c.globalAlpha = 0.25 + 0.35 * pulse; c.fillStyle = "#ff5a3a"; c.fillRect(sx + size * 0.07, fl - size * 0.075, size * 0.012, size * 0.012);
+            PROP.put(c, PROP.tape, o, sx, fl, size, 0.22, 1);
           } else if (o.t === "s_stash") {
-            c.fillStyle = "#120d07"; c.beginPath(); c.ellipse(sx, fl - size * 0.06, size * 0.13, size * 0.08, 0, 0, TAU); c.fill();
-            c.fillStyle = "#5a4224"; c.fillRect(sx - size * 0.08, fl - size * 0.07, size * 0.16, size * 0.07); c.strokeStyle = "#2a1c0a"; c.strokeRect(sx - size * 0.08, fl - size * 0.07, size * 0.16, size * 0.07);
-            c.globalAlpha = 0.2 + 0.3 * pulse; c.fillStyle = "#ffe0a0"; c.fillRect(sx - size * 0.01, fl - size * 0.16, size * 0.02, size * 0.04);
+            PROP.put(c, PROP.sack, o, sx, fl, size, 0.26, 0.8);
           } else if (o.t === "s_glyph") {
             const w = size * 0.34, h = size * 0.26, y = fl - size * 0.62;
             c.fillStyle = "#4a3e2a"; c.fillRect(sx - w / 2, y, w, h); c.strokeStyle = "#1e170c"; c.strokeRect(sx - w / 2, y, w, h);
