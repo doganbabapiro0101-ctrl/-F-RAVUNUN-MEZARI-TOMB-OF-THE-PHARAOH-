@@ -1118,6 +1118,7 @@ body.is-fs{padding:0!important}
           <button class="touch-btn" style="width:46px;height:46px;" data-key="KeyX" type="button">🔫</button>
           <button class="touch-btn" style="width:46px;height:46px;" data-key="KeyF" type="button">🔪</button>
           <button class="touch-btn" style="width:46px;height:46px;" data-key="KeyG" type="button">💣</button>
+<button class="touch-btn" style="width:46px;height:46px;" data-key="Digit5" type="button">📷</button>
           <button class="touch-btn touch-fire-btn" id="touch-fire" type="button">ATEŞ</button>
         </div>
       </div>
@@ -2132,7 +2133,7 @@ window.E3D = (function () {
     shadow: { s: 1.38, w: 0x15111c, eye: 0x9a5cff, th: 1.3, jackal: 1, ghost: 1, cape: 0x120818 },
     keeper: { s: 1.3, w: 0x262b33, eye: 0x40ffd8, th: 1.6, jackal: 1, cape: 0x0c2848 }
   };
-  const kindOf = (e) => e.isKeeper ? "keeper" : e.isShadow ? "shadow" : e.isGuardian ? "guardian" : e.isPharaoh ? "pharaoh" : e.isBruteKing ? "bruteking" : e.isBrute ? "brute" : e.isWarlord ? "warlord" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
+  const kindOf = (e) => e.isOracle ? "wraith" : e.isKeeper ? "keeper" : e.isShadow ? "shadow" : e.isGuardian ? "guardian" : e.isPharaoh ? "pharaoh" : e.isBruteKing ? "bruteking" : e.isBrute ? "brute" : e.isWarlord ? "warlord" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
 
   // ================= YÜKSEK KALİTE MUMYA: kabartmalı keten, sargı şeritleri, oyulmuş yüz, kemikli eller =================
   const TAU = Math.PI * 2;
@@ -4739,6 +4740,110 @@ window.HERO3D = (function () {
           [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
           [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
           [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ] },
+        { name: "TAPINAK KAPISI", tint: "rgb(214,200,176)", start: { x: 11.5, y: 21.5 }, grid: [
+          [1, 2, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 3, 0, 0, 3, 0, 0, 3, 0, 0, 0, 1, 0, 0, 3, 0, 0, 3, 0, 0, 3, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [2, 0, 3, 0, 0, 3, 0, 0, 3, 0, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 3, 0, 2],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 3, 0, 0, 3, 0, 0, 3, 0, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 3, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1],
+          [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 3, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
+          [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 3, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1],
+          [1, 2, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1, 2, 1]
+        ] },
+        { name: "SU BASMIŞ GEÇİTLER", tint: "rgb(150,190,196)", water: true, start: { x: 2.5, y: 21.5 }, grid: [
+          [1, 2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1],
+          [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+          [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+          [1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1],
+          [1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1],
+          [1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1],
+          [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2]
+        ] },
+        { name: "RİTÜEL ODALARI", tint: "rgb(236,176,150)", start: { x: 2.5, y: 21.5 }, grid: [
+          [1, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1],
+          [1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1]
+        ] },
+        { name: "KÂHİNİN SUNAĞI", tint: "rgb(190,180,214)", start: { x: 12.5, y: 21.5 }, grid: [
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+          [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+          [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 1, 1, 1],
+          [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+          [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+          [1, 1, 1, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 1],
+          [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+          [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+          [1, 1, 1, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 1, 1, 1],
+          [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+          [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+          [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
         ] }
       ];
       const BASE_FOV = Math.PI / 3; // 60 derece temel görüş açısı
@@ -4865,6 +4970,8 @@ window.HERO3D = (function () {
       const _p2dCache = new Map();
       function P2D(d) { let q = _p2dCache.get(d); if (!q) { q = new Path2D(d); _p2dCache.set(d, q); } return q; }
 
+      // salon etiketi: Bölüm 1'in altı salonu, ardından Bölüm 2'nin dört salonu
+      function hallLabel(w) { const n = (Math.max(1, w) - 1) % MAPS.length; return n < 6 ? `SALON ${n + 1}` : `BÖLÜM 2 · SALON ${n - 5}`; }
       function loadMap(waveNum) {
         const info = MAPS[(waveNum - 1) % MAPS.length];
         state.map = info.grid.map((row) => [...row]);
@@ -4907,7 +5014,7 @@ window.HERO3D = (function () {
 
       // ---- Mumya türleri ----
       function mummyKind(e) {
-        return e.isKeeper ? "brute" : e.isShadow ? "wraith" : e.isPharaoh ? "pharaoh" : e.isBrute ? "brute" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
+        return e.isOracle ? "wraith" : e.isKeeper ? "brute" : e.isShadow ? "wraith" : e.isPharaoh ? "pharaoh" : e.isBrute ? "brute" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
       }
       function makeEnemy(x, y, kind, waveNum) {
         const base = 1.45 + Math.min(0.9, waveNum * 0.08);
@@ -4923,6 +5030,7 @@ window.HERO3D = (function () {
           bruteking: { hp: 620, sp: 1.6 },
           pharaoh:   { hp: 900, sp: 1.3 },
           keeper:    { hp: 780, sp: 1.25 },
+          oracle:    { hp: 640, sp: 1.0 },
           guardian:  { hp: 170 + waveNum * 10, sp: 1.2 },
           shadow:    { hp: 25, sp: 1.7 }
         }[kind];
@@ -4934,8 +5042,8 @@ window.HERO3D = (function () {
           isToxic: kind === "toxic", isWraith: kind === "wraith",
           isBrute: kind === "brute" || kind === "bruteking" || kind === "guardian", isBruteKing: kind === "bruteking", isGuardian: kind === "guardian", isShadow: kind === "shadow",
           isPharaoh: kind === "pharaoh",
-          isKeeper: kind === "keeper",
-          isBoss: kind === "warlord" || kind === "bruteking" || kind === "pharaoh" || kind === "keeper",
+          isKeeper: kind === "keeper", isOracle: kind === "oracle",
+          isBoss: kind === "warlord" || kind === "bruteking" || kind === "pharaoh" || kind === "keeper" || kind === "oracle",
           speed: T.sp,
           patrolAngle: Math.random() * Math.PI * 2, patrolTimer: 1 + Math.random() * 2,
           fireCooldown: 1.2 + Math.random() * 1.6, hitFlash: 0, bobPhase: Math.random() * Math.PI * 2
@@ -5138,7 +5246,7 @@ window.HERO3D = (function () {
 
         ensurePickups();
         const info = state.mapInfo;
-        showToast(`BÖLÜM ${waveNum} · ${info.name}`, 2300);
+        showToast(`${hallLabel(waveNum)} · ${info.name}`, 2300);
         storyNote(waveNum);
         if (waveNum > 1 && !state._loading) saveGame(true);
         X.wave(waveNum);
@@ -5243,7 +5351,7 @@ window.HERO3D = (function () {
         const b = document.getElementById("btn-continue"), d = readSave();
         if (!b) return;
         b.classList.toggle("hidden", !d);
-        if (d) b.textContent = `KAYITLI OYUNA DEVAM · BÖLÜM ${d.wave} · ${(d.player.score || 0).toLocaleString("tr-TR")}`;
+        if (d) b.textContent = `KAYITLI OYUNA DEVAM · ${hallLabel(d.wave)} · ${(d.player.score || 0).toLocaleString("tr-TR")}`;
       }
       function saveGame(silent) {
         if (!state.player || (state.mode !== "playing" && state.mode !== "paused")) return false;
@@ -5277,7 +5385,7 @@ window.HERO3D = (function () {
         updateHUD();
         startOverlay.classList.add("hidden"); gameoverOverlay.classList.add("hidden"); pauseOverlay.classList.add("hidden");
         state.mode = "playing"; requestPointerLockSafe();
-        showToast(`💾 KAYIT YÜKLENDİ · BÖLÜM ${d.wave}`, 1800);
+        showToast(`💾 KAYIT YÜKLENDİ · ${hallLabel(d.wave)}`, 1800);
         return true;
       }
       document.getElementById("btn-continue").addEventListener("click", () => { audio.ensureContext(); loadGame(); });
@@ -5662,6 +5770,7 @@ window.HERO3D = (function () {
         if (bestEnemy._fall || bestEnemy._crumble > 0 || state.bossFall) return;
         if (bestEnemy._hide) damage *= 0.25;
         if (bestEnemy.isKeeper) damage = KEEPER.hurt(bestEnemy, damage);
+        if (bestEnemy.isOracle) { damage = SIR.hurt(bestEnemy, damage); if (!(damage > 0)) return; }
           bestEnemy.hp -= damage;
           bestEnemy.hitFlash = 0.14;
           audio._e = bestEnemy; audio.playFleshHit(1 - Math.hypot(bestEnemy.x - p.x, bestEnemy.y - p.y) / 16);
@@ -5678,6 +5787,7 @@ window.HERO3D = (function () {
             }
             if (bestEnemy.isBoss) audio.playBigExplosion();
             if (bestEnemy.isKeeper) KEEPER.died();
+            if (bestEnemy.isOracle) SIR.died();
             if (bestEnemy.isPharaoh) {
               showToast("NEKHTAR YIKILDI: ÖLÜLERİN HÜKÜMDARI DÜŞTÜ", 2600);
               state.sigils = []; state.sand = null; state.darkPulse = 0;
@@ -5715,7 +5825,7 @@ window.HERO3D = (function () {
       }
 
       // ================= BOSS YENİLDİ: çöküş sinematiği, ardından sonraki bölüm =================
-      const BOSS_NAMES = { warlord: "ANUBİS SAVAŞ LORDU", keeper: "ANUBİS'İN MUHAFIZI", bruteking: "TAŞ MUHAFIZ KRALI", pharaoh: "FİRAVUN NEKHTAR" };
+      const BOSS_NAMES = { warlord: "ANUBİS SAVAŞ LORDU", keeper: "ANUBİS'İN MUHAFIZI", bruteking: "TAŞ MUHAFIZ KRALI", pharaoh: "FİRAVUN NEKHTAR", oracle: "SESSİZ KÂHİN" };
       const fallUI = (() => {
         document.head.insertAdjacentHTML("beforeend", `<style>
           #boss-fall{position:absolute;inset:0;z-index:12;pointer-events:none;display:none;overflow:hidden}
@@ -5744,7 +5854,7 @@ window.HERO3D = (function () {
         boss._fall = { t: 0 }; boss.act = null; boss.awake = false; boss.hitFlash = 0;
         state.reserve = []; state.sigils = []; state.sand = null; state.darkPulse = 0; state.projectiles = [];
         state.keys = {}; p.hurtTime = 0;
-        state.bossFall = { boss, t: 0, stage: 0, kind: boss.isPharaoh ? "pharaoh" : boss.isKeeper ? "keeper" : boss.isBruteKing ? "bruteking" : "warlord" };
+        state.bossFall = { boss, t: 0, stage: 0, kind: boss.isPharaoh ? "pharaoh" : boss.isOracle ? "oracle" : boss.isKeeper ? "keeper" : boss.isBruteKing ? "bruteking" : "warlord" };
         document.body.classList.add("cine"); fallUI.style.display = "block"; fallUI.className = ""; void fallUI.offsetWidth; fallUI.className = "on";
 
         fallUI.querySelector(".card").classList.remove("go");
@@ -5782,7 +5892,7 @@ window.HERO3D = (function () {
           F.stage = 3; audio.playWaveClear();
           const card = fallUI.querySelector(".card"), next = MAPS[state.wave % MAPS.length];
           card.querySelector(".n").textContent = BOSS_NAMES[F.kind] || "BOSS";
-          card.querySelector(".c").textContent = b.isPharaoh ? "LANET KIRILIYOR..." : `BÖLÜM ${state.wave} TAMAMLANDI  ·  SIRADAKİ: ${next.name}`;
+          card.querySelector(".c").textContent = b.isPharaoh ? "BÖLÜM 1 TAMAMLANDI · LANET KIRILIYOR..." : b.isOracle ? "BÖLÜM 2 TAMAMLANDI · TAPINAK SUSTU..." : `${hallLabel(state.wave)} TAMAMLANDI  ·  SIRADAKİ: ${next.name}`;
           card.classList.add("go");
         }
         // parçacıklar (ana döngü durduğu için burada ilerler)
@@ -5845,7 +5955,8 @@ window.HERO3D = (function () {
               state.wave += 1;
               state.waveDelay = 0.95;
               LORE.cleared();
-              if (state.wave === 7 && !state._ended) { state._ended = true; setTimeout(showEnding, 1500); }
+              if (state.wave === 7) { state.waveDelay = 1e9; setTimeout(() => chapterOneEnd(false), 1500); }
+              if (state.wave === 11 && !state._ended) { state._ended = true; setTimeout(showEnding, 1500); }
       }
 
       function damagePlayer(amount) {
@@ -5937,7 +6048,7 @@ window.HERO3D = (function () {
 
         const baseMoveSpeed = 3.8;
         const sprintMoveSpeed = 6.35;
-        const moveSpeed = state.isSprinting ? sprintMoveSpeed : baseMoveSpeed;
+        const moveSpeed = (state.isSprinting ? sprintMoveSpeed : baseMoveSpeed) * (state.mapInfo && state.mapInfo.water ? 0.8 : 1);
 
         let vx = 0;
         let vy = 0;
@@ -6012,6 +6123,7 @@ window.HERO3D = (function () {
 
           // Nekhtar (final boss) ve gölge ikizleri
           if (enemy.isPharaoh) nekhtarAI(enemy, p, dt, dist, seesPlayer, queued);
+          if (enemy.isOracle) { SIR.think(enemy, p, dt, dist, seesPlayer, queued); continue; }
           if (enemy.isKeeper) { KEEPER.think(enemy, p, dt, dist, seesPlayer, queued); continue; }
           if (enemy.isShadow) { enemy._ttl = (enemy._ttl === undefined ? 14 : enemy._ttl) - dt; if (enemy._ttl <= 0) { enemy._dead = true; spawnParticles(enemy.x, enemy.y, "#7a3cff", 10); } }
           if (enemy.isWarlord && seesPlayer) {
@@ -6508,6 +6620,10 @@ window.HERO3D = (function () {
         "<b>[GÜNLÜK]</b> Gece Kalbi bir mücevher değil. Ne olduğunu yazdığım sayfayı yırttım. Gece o sesi duvarların arasından duyuyorum.",
         "<b>[TELSİZ]</b> Merkez salonun altında bir oda var. Arıkan'ın ekibi orada... ya da onlardan geriye kalanlar. Dayan, Kuzgun.",
         "<b>[GÜNLÜK · SON SAYFA]</b> Mührü ben kırdım. Tabuttan kalkan şey Nekhtar'ın kendisi: siyah-altın zırh, kehribar gözler. Kalbi durdurursan lanet biter.",
+        "<b>[TELSİZ]</b> Kuzgun, burası bir tapınak. Piramidin içine sığmayacak kadar büyük. Sismograf altında ikinci bir yapı gösteriyor: ters dönmüş.",
+        "<b>[KAYIP KASET · 1984]</b> Dalgıç: 'Su yukarı akıyor. Dibini görmedim. Dibi beni gördü.'",
+        "<b>[GÜNLÜK · DR. ARIKAN]</b> Kapılar yer değiştiriyor. Haritaları yaktım. Yolu ezberleyen kaybolur; yolu dinleyen bulur.",
+        "<b>[TELSİZ]</b> Sinyal sunak salonundan geliyor. Arıkan'ın frekansı. Üç yıldır aynı cümle: 'Işığı yak.'",
         "<b>[TELSİZ]</b> Hâlâ hayattasın... Mezar seni sevdi. Daha fazlası geliyor.",
         "<b>[TELSİZ]</b> Kuzgun, dışarıdaki polis kampı boş. Çadırlar ayakta, çaylar hâlâ sıcak. Kumda sargı izleri var.",
         "<b>[POLİS DOSYASI · 1982]</b> Başkomiser Kemal'in notu: Seni bu göreve biz seçmedik. Adın dosyaya kendiliğinden yazılmıştı.",
@@ -7915,11 +8031,11 @@ window.HERO3D = (function () {
           { d: 7, fn: sceneTitle, sh: (t) => Math.max(0, 7 * (1 - t * 2.2)), tx: "Kimse bu kapıdan çıkmadı.", snd: (a) => { a.playSting(0.05); a.vox(0, 5.5, 0.2, 75, 34, "u"); a.noise(0, 2.5, 0.4, "lowpass", 1800, 60); a.playWhisper(2.5, 6, 0.05); } }
         ];
         const SC_CH2 = [
-          { d: 4.5, fn: sceneChapter("BÖLÜM II", "GÜNLÜK"), tx: "", snd: (a) => { a.tone(0, 4, 0.12, "sawtooth", 48, 44); a.noise(0, 4, 0.05, "bandpass", 900, 300); } },
+          { d: 4.5, fn: sceneChapter("KISIM II", "GÜNLÜK"), tx: "", snd: (a) => { a.tone(0, 4, 0.12, "sawtooth", 48, 44); a.noise(0, 4, 0.05, "bandpass", 900, 300); } },
           { d: 9, fn: sceneDiary, tx: "Gün 3. Tabutun çevresinde yüzlerce iskelet var. Hiçbiri kaçmaya çalışmamış. Hepsi tabuta dönük. Geceleri duvarlardan bir kalp atışı geliyor...", snd: (a) => { a.tone(0, 9, 0.07, "sawtooth", 50, 46); for (let i = 0; i < 12; i++) a.noise(i * 0.7, 0.18, 0.12, "bandpass", 3000, 2400); a.noise(6, 2.5, 0.07, "bandpass", 1100, 3200); } }
         ];
         const SC_CH3 = [
-          { d: 4.5, fn: sceneChapter("BÖLÜM III", "GECE KALBİ"), tx: "", snd: (a) => { a.tone(0, 4, 0.14, "sawtooth", 44, 40); a.tone(0, 4, 0.5, "sine", 70, 24); } },
+          { d: 4.5, fn: sceneChapter("KISIM III", "GECE KALBİ"), tx: "", snd: (a) => { a.tone(0, 4, 0.14, "sawtooth", 44, 40); a.tone(0, 4, 0.5, "sine", 70, 24); } },
           { d: 9.5, fn: sceneHeart, tx: "Ekip notlarına göre Gece Kalbi bir mücevher değildi. Ne olduğunu yazan sayfa yırtılmıştı. Her atışta mezar biraz daha uyanıyor.", snd: (a) => { a.tone(0, 9.5, 0.06, "sawtooth", 46, 42); for (let i = 0; i < 14; i++) { const t0b = i * 0.68 * (1 - i * 0.02); a.tone(t0b, 0.14, 0.5, "sine", 72, 32); a.tone(t0b + 0.18, 0.11, 0.35, "sine", 62, 30); } } }
         ];
         const SC_END = [
@@ -7928,12 +8044,39 @@ window.HERO3D = (function () {
           { d: 7, fn: sceneTitle, tx: "Belki lanet kırılmadı. Belki sadece seni dışarı çıkarmak istedi.", snd: (a) => { a.tone(0, 5, 0.18, "sawtooth", 55, 36); a.tone(0, 3, 0.6, "sine", 70, 20); } }
         ];
         const SC_CH4 = [
-          { d: 4.5, fn: sceneChapter("BÖLÜM IV", "NEKHTAR · ÖLÜLERİN HÜKÜMDARI"), tx: "", snd: (a) => { a.tone(0, 4, 0.14, "sawtooth", 44, 40); a.tone(0, 4, 0.5, "sine", 70, 24); } },
+          { d: 4.5, fn: sceneChapter("KISIM IV", "NEKHTAR · ÖLÜLERİN HÜKÜMDARI"), tx: "", snd: (a) => { a.tone(0, 4, 0.14, "sawtooth", 44, 40); a.tone(0, 4, 0.5, "sine", 70, 24); } },
           { d: 6.5, fn: scenePharaohK(0.1, 0.55), sh: (t) => (t > 0.1 && t < 0.4 ? 7 : 0), tx: "NEKHTAR: “…sḫm… ḥꜥw… nn rn…” [çevrilemedi]", snd: (a) => { a.tone(0, 6.5, 0.08, "sawtooth", 46, 42, 2); a.playSting(0.15); a.vox(0.9, 4.2, 0.2, 82, 38, "a"); a.noise(0.1, 2, 0.3, "lowpass", 2400, 90); } },
           { d: 7.5, fn: scenePharaohK(0.5, 0.9), tx: "“…[çevrilemedi]… …Deniz…”", snd: (a) => { a.tone(0, 7.5, 0.08, "sawtooth", 46, 42, 2); a.vox(0.4, 5.5, 0.18, 78, 36, "u"); a.playWhisper(1, 6, 0.05); a.playGroan(5.2); } },
           { d: 4.8, fn: scenePharaohK(0.95, 1.4, 0.05), sh: (t) => (t < 1.2 ? 10 : 3), tx: "“DİZ ÇÖK!”", snd: (a) => { a.playSting(0.05); a.vox(0, 3.2, 0.34, 90, 30, "a"); a.noise(0, 1.8, 0.45, "lowpass", 3000, 80); a.tone(0, 2.4, 0.5, "sine", 80, 22); } }
         ];
-        const SC = which === "ch2" ? SC_CH2 : which === "ch3" ? SC_CH3 : which === "ch4" ? SC_CH4 : which === "end" ? SC_END : SC_INTRO;
+        // ---- BÖLÜM 2 açılışı: haritada olmayan basamaklar, piramitten eski tapınak ----
+        const sceneDescent = (t, d) => {
+          const k = Math.min(1, t / d);
+          g.fillStyle = "#050403"; g.fillRect(0, 0, W, H);
+          for (let i = 0; i < 9; i++) {
+            const x = W * (0.08 + i * 0.105), sc = 0.6 + 0.4 * Math.abs(4 - i) / 4, top = H * (0.12 - 0.05 * sc), w = W * 0.035 * sc;
+            const gr = g.createLinearGradient(x - w, 0, x + w, 0); gr.addColorStop(0, "#0e0b08"); gr.addColorStop(0.5, `rgb(${(60 + 40 * k) | 0},${(50 + 30 * k) | 0},${(34 + 20 * k) | 0})`); gr.addColorStop(1, "#0e0b08");
+            g.fillStyle = gr; g.fillRect(x - w, top, w * 2, H * 0.62 * sc + H * 0.2); g.fillStyle = "#1a140c"; g.fillRect(x - w * 1.3, top, w * 2.6, H * 0.03);
+          }
+          const steps = 12, sh = (t * 0.9) % 1;
+          for (let i = steps; i >= 0; i--) { const z = (i + sh) / steps, y = H * (0.62 + 0.38 * z * z), w = W * (0.12 + 0.55 * z); g.fillStyle = `rgb(${(40 + 60 * z) | 0},${(32 + 48 * z) | 0},${(22 + 30 * z) | 0})`; g.fillRect(W / 2 - w / 2, y, w, H * 0.03 * (0.4 + z)); g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(W / 2 - w / 2, y + H * 0.02 * (0.4 + z), w, H * 0.012); }
+          const lg = g.createRadialGradient(W / 2, H * 0.5, 4, W / 2, H * 0.5, W * 0.3); lg.addColorStop(0, `rgba(190,170,120,${0.18 * k})`); lg.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+          const sx = W / 2, sy = H * 0.6, s = H * 0.28; g.fillStyle = `rgba(20,16,12,${Math.min(1, k * 1.6)})`;
+          g.beginPath(); g.moveTo(sx - s * 0.18, sy); g.lineTo(sx - s * 0.14, sy - s * 0.62); g.quadraticCurveTo(sx, sy - s * 0.98, sx + s * 0.14, sy - s * 0.62); g.lineTo(sx + s * 0.18, sy); g.fill();
+          if (k > 0.55) { g.fillStyle = `rgba(150,160,140,${(k - 0.55) * 0.8})`; g.beginPath(); g.arc(sx - s * 0.035, sy - s * 0.7, s * 0.02, 0, 6.3); g.arc(sx + s * 0.035, sy - s * 0.7, s * 0.02, 0, 6.3); g.fill(); }
+        };
+        const SC_C2 = [
+          { d: 5, fn: sceneChapter("BÖLÜM 2", "LANETLİ TAPINAK"), tx: "", snd: (a) => { a.tone(0, 5, 0.14, "sawtooth", 41, 38); a.tone(0, 5, 0.45, "sine", 62, 22); a.playWhisper(1.5, 3, 0.05); } },
+          { d: 9.5, fn: sceneDescent, tx: "Tahtın arkasındaki basamaklar hiçbir planda yoktu. Aşağıda, piramitten daha eski bir tapınak bekliyordu.", snd: (a) => { a.tone(0, 9.5, 0.06, "sawtooth", 46, 42, 2); for (let i = 0; i < 10; i++) a.noise(0.5 + i * 0.85, 0.16, 0.14, "lowpass", 320, 90, 0.01); a.playWhisper(5, 4, 0.05); } },
+          { d: 7.5, fn: sceneRadio, tx: "[TELSİZ] Kuzgun... sismograf altında ikinci bir yapı gösteriyor. Ters dönmüş bir piramit. Bizimkinden büyük.", snd: (a) => { for (let i = 0; i < 5; i++) a.noise(i * 1.2, 0.5, 0.16, "bandpass", 2500 + i * 300, 1200); a.tone(5.9, 1.4, 0.1, "sine", 1000, 990); } },
+          { d: 6, fn: sceneTitle, tx: "Bazı kapılar dışarıya açılmaz.", snd: (a) => { a.tone(0, 5, 0.16, "sawtooth", 55, 36); a.playSting(0.1); } }
+        ];
+        const SC_FIN = [
+          { d: 8.5, fn: sceneHeart, tx: "Kâhinin maskesi kırıldı. Altında yüz yoktu; yalnızca kum. Kum aşağı doğru akıyordu, bir kalbin attığı yere.", snd: (a) => { a.tone(0, 8.5, 0.06, "sawtooth", 46, 42); for (let i = 0; i < 12; i++) { a.tone(i * 0.7, 0.14, 0.45, "sine", 70, 30); } a.noise(2, 5, 0.06, "bandpass", 700, 1400); } },
+          { d: 7.5, fn: sceneRadio, tx: "[TELSİZ] Kuzgun, sinyal kesildi... hayır. Şimdi senin altından geliyor. Çok altından. Ve adını söylüyor.", snd: (a) => { for (let i = 0; i < 5; i++) a.noise(i * 1.2, 0.5, 0.16, "bandpass", 2500 + i * 300, 1200); a.playWhisper(4.5, 3, 0.07); } },
+          { d: 5.5, fn: sceneChapter("BÖLÜM 3", "DEVAM EDECEK"), tx: "", snd: (a) => { a.tone(0, 5, 0.14, "sawtooth", 44, 40); a.tone(0, 5, 0.5, "sine", 70, 24); } }
+        ];
+        const SC = which === "c2" ? SC_C2 : which === "fin" ? SC_FIN : which === "ch2" ? SC_CH2 : which === "ch3" ? SC_CH3 : which === "ch4" ? SC_CH4 : which === "end" ? SC_END : SC_INTRO;
         let idx = -1, t0 = 0, lastTick = 0, raf = 0, ended = false, scVo = null;
         const sound = (fn) => { if (audio.ensureContext()) fn(audio); };
         function next() {
@@ -7993,12 +8136,37 @@ window.HERO3D = (function () {
       }
       function showEnding() {
         if (state.mode !== "playing") return;
-        playCutscene("end", showEndingCard);
+        playCutscene("fin", showEndingCard);
       }
       function showEndingCard() {
         state.mode = "paused"; if (document.exitPointerLock) document.exitPointerLock();
-        showStory("LANET KIRILDI", ENDING, "SONSUZ MOD", () => { hideStory(); state.mode = "playing"; requestPointerLockSafe(); },
+        showStory("BÖLÜM 2 TAMAMLANDI", ENDING2, "SONSUZ MOD", () => { hideStory(); state.mode = "playing"; requestPointerLockSafe(); },
           "YENİDEN OYNA", () => { hideStory(); resetGame(true); });
+      }
+      // Bölüm 1 bitti: Nekhtar sahnesi, bölüm kartı, ardından Bölüm 2'nin açılış sahnesi
+      const CH1_END = [
+        "Nekhtar yere yığıldı. Zırhının içinden kum aktı; duvarlardaki kalp atışı üç saniye sustu, sonra yeniden başladı. Bu kez ayaklarının altından.",
+        "Tahtın arkasında, hiçbir planda olmayan bir kapı açıktı. Basamaklar aşağı iniyor; taşlar piramitten daha eski.",
+        "Güvercin'in sesi cızırdıyor: “Kuzgun, dönebilirsin. Kimse seni suçlamaz.” Ama aşağıdan biri, çok yavaş, senin adını söylüyor."
+      ];
+      const ENDING2 = [
+        "Sessiz Kâhin yere çöktü. Maskesi ikiye ayrıldı; altında yüz yoktu, yalnızca aşağı doğru akan kum.",
+        "Sunakların ışığında tapınağın tabanı göründü: kayaya oyulmuş dev bir göz, kapalı değil. Gözün çevresindeki yazıt tek bir kelimeyle bitiyordu: KAPAK.",
+        "Güvercin'in son mesajı: “Sinyal artık yukarıdan gelmiyor Kuzgun. Altından geliyor. Ve senin sesinle konuşuyor.” — BÖLÜM 3 YAKINDA"
+      ];
+      function chapterOneEnd(guest) {
+        if (state.mode !== "playing") { setTimeout(() => chapterOneEnd(guest), 800); return; }
+        playCutscene("end", () => {
+          state.mode = "paused"; if (document.exitPointerLock) document.exitPointerLock();
+          showStory("BÖLÜM 1 TAMAMLANDI", CH1_END, "BÖLÜM 2 · LANETLİ TAPINAK", () => {
+            hideStory(); state.mode = "playing";
+            playCutscene("c2", () => {
+              if (state.mode === "cutscene" || state.mode === "paused") state.mode = "playing";
+              if (!guest && !CO.guest) state.waveDelay = 0.4;
+              requestPointerLockSafe();
+            });
+          });
+        });
       }
       // --- BÖLÜM ARASI SİNEMATİKLER ---
       function playCutscene(which, after) {
@@ -9483,7 +9651,7 @@ window.HERO3D = (function () {
           state.player.dir = normalizeAngle(state.player.dir + Math.sign(state._mxn) * (Math.abs(state._mxn) - 0.75) * 5 * dt);
         }
         horrorUpdate(dt);
-        LORE.tick(dt); TALE.tick(dt); RADIO.tick(dt); KEEPER.tick(); ATMOS.tick(dt); if (window.__ZONE) window.__ZONE.tick(dt); CO.tick(dt); if (window.__DIR) window.__DIR.tick(dt); DREAD.tick(dt); try { UZUN.tick(dt); } catch (err) { console.warn("uzun doğan:", err); }
+        LORE.tick(dt); TALE.tick(dt); RADIO.tick(dt); KEEPER.tick(); ATMOS.tick(dt); if (window.__ZONE) window.__ZONE.tick(dt); CO.tick(dt); if (window.__DIR) window.__DIR.tick(dt); DREAD.tick(dt); try { UZUN.tick(dt); } catch (err) { console.warn("uzun doğan:", err); } try { SIR.tick(dt); } catch (err) { console.warn("keşif:", err); }
         {
           const pl = state.player; let nd = 99;
           for (const e of state.enemies) nd = Math.min(nd, Math.hypot(e.x - pl.x, e.y - pl.y));
@@ -9969,7 +10137,12 @@ window.HERO3D = (function () {
           { type: "esle", title: "Kâtibin Eşleri", pairs: [0, 1, 2, 3, 4, 5], hint: "Her işaretin bir eşi var. Bütün eşler bulunursa kapı açılır." },
           { type: "cark", title: "Üç Çarklı Mühür", answer: [4, 6, 7], hint: "Üç çark: karanlıkta yuvarlanan, sürünen ve tartılan." },
           { type: "tas", title: "Muhafızın Beş Taşı", answer: [5, 2, 6, 1, 7], hint: "Beş taş. Muhafız yalnızca yasasını bilene yol verir." },
-          { type: "cark", title: "Kraliyet Mührü", answer: [2, 5, 3, 0], hint: "Dört çark: gören, uçan, yaşatan ve doğan." }
+          { type: "cark", title: "Kraliyet Mührü", answer: [2, 5, 3, 0], hint: "Dört çark: gören, uçan, yaşatan ve doğan." },
+          null,   // taht odası: bulmaca yok
+          // ---- BÖLÜM 2 ----
+          { type: "tas", title: "Heykellerin Sırası", answer: [5, 0, 2, 7], hint: "Dört oymalı taş. Tapınak yalnızca sırasını bilene açılır." },
+          { type: "esle", title: "Suyun Eşleri", pairs: [0, 1, 2, 3, 4, 5], hint: "Suyun altındaki işaretler eşlerini arıyor. Eşler buluşunca kapı açılır." },
+          { type: "cark", title: "Ritüelin Dört Çarkı", answer: [6, 1, 7, 0], hint: "Dört çark: sürünen, taşan, düşen ve batan." }
         ];
         // d: belge (salon yerde), s: gizli oda kaydı
         const DOCS = {
@@ -9984,7 +10157,15 @@ window.HERO3D = (function () {
           d2: [3, "s", "Gizli kayıt · Yalçın'ın son sayfası", "<i>“Anubis'in Muhafızı bizi öldürmedi. Tarttı. Koç'un yüreği ağır geldi. Benimkine henüz bakmadı. Terazinin öbür kefesinde tüy yoktu. Kum vardı.”</i>"],
           e1: [4, "d", "Kraliyet mührü bilmecesi", "Kartuşun yanındaki yazıtın çevirisi:<br><i>“Önce <b>gören</b>, sonra <b>uçan</b>, sonra <b>yaşatan</b>, en son <b>doğan</b>.”</i><br><br>Yazıtın devamı, sayfanın yanık kenarında: <i>“Bu bir mezar değil. Bu bir ka—”</i>"],
           e2: [4, "s", "Gizli kayıt · Başkomiser Kemal, 1982", "Zarfın üstünde: AÇILMAYACAK.<br><i>“Arıkan ekibinin kayıp dosyasında altıncı bir klasör buldum. İçinde bir gaz maskesi fotoğrafı ve henüz verilmemiş bir görev emri vardı. Emrin tarihi 1985.”</i>"],
-          f1: [5, "d", "Taht odası uyarısı", "Arıkan'ın aceleyle yazdığı not:<br><i>“Çanakların ışığında kal. Işığın dışında o... daha uzun. Yerdeki güneşe bastım mı? Hatırlamıyorum.”</i><br><br>Kenarda: <i>“‘Nekhtar’ bizim verdiğimiz ad. Kartuştaki asıl ad taştan kazınmış.”</i>"]
+          f1: [5, "d", "Taht odası uyarısı", "Arıkan'ın aceleyle yazdığı not:<br><i>“Çanakların ışığında kal. Işığın dışında o... daha uzun. Yerdeki güneşe bastım mı? Hatırlamıyorum.”</i><br><br>Kenarda: <i>“‘Nekhtar’ bizim verdiğimiz ad. Kartuştaki asıl ad taştan kazınmış.”</i>"],
+          // ---- BÖLÜM 2 · LANETLİ TAPINAK ----
+          g1: [6, "d", "Arıkan'ın tapınak notu", "<i>“Heykeller bir sıra izliyor: önce <b>şahin</b>, sonra <b>güneş</b>, sonra <b>göz</b>, en son <b>tüy</b>. Taşlar bu sırayla dokunulunca açılır.”</i><br><br>Altında: <i>“Bu tapınak piramitten eski. Piramit bunun üstüne sonradan oturtulmuş. Neden?”</i>"],
+          g2: [6, "s", "Gizli kayıt · Yontucu listesi", "Taşa kazınmış bir liste: yüzleri kazınacak heykellerin adları. Son satır yeni; kazıma izleri hâlâ parlak:<br><br><i>“…ve maskeli olan. O gelince yüzünü verecek.”</i>"],
+          h1: [7, "d", "Dalgıç seyir defteri · 1984", "MERKEZ-9 · SU ALTI KEŞİF · 11.03.1984<br><i>“Akıntı yukarı doğru. Suyun kaynağı aşağıda değil, <b>altımızdaki boşlukta</b>. Üç dalgıç indi, iki ip geri geldi.”</i><br><br>Kenarda: <i>“Eşleri bul. Su kapıyı ancak eşler buluşunca açar.”</i>"],
+          h2: [7, "s", "Gizli kayıt · Islak mektup", "Mürekkep akmış. Okunabilen kısım:<br><i>“…Deniz'e söyleyin, babası aşağıda değil. Babası <b>kapının kendisi</b>…”</i><br><br>İmzanın yerinde bir el izi var. Parmakları çok uzun."],
+          i1: [8, "d", "Ritüelin dört çarkı", "Arıkan'ın aceleyle çizdiği şema:<br><i>“Önce <b>yılan</b> sürünür, sonra <b>Nil</b> taşar, sonra <b>tüy</b> düşer, en son <b>güneş</b> batar.”</i><br><br><i>“Bu odalara üç kez girdim. Kapılar hiç aynı yerde değildi.”</i>"],
+          i2: [8, "s", "Gizli kayıt · Kemal'in ikinci zarfı", "<i>“Arıkan ekibi beş kişiydi. Yoklamada dört ad var. Beşinci adı kimse hatırlamıyor; ama ekibin bütün fotoğraflarında beşinci bir gölge var. Gölgenin yüzünde maske.”</i>"],
+          j1: [9, "d", "Arıkan'ın son sayfası", "<i>“Kâhin konuşmaz ama ben onu duyuyorum. Bedeni yok; sunakların ışığında beden bulur. Dört sunağı yakarsan onu görürsün. Koç'un flaşında üç kâhinden yalnız biri kalır.”</i><br><br>Sayfanın dibinde, başka bir mürekkeple: <i>“Bu tapınak bir kapak. Altındakini uyutmak için yapıldı.”</i>"]
         };
         const BRIEF = [
           "Kuzgun, giriş holünde mühürlü bir bölme olmalı. Arıkan'ın notlarını topla, duvarları incele.",
@@ -9992,7 +10173,11 @@ window.HERO3D = (function () {
           "Sinyal güçlendi. Sütunların arasında bir şey sürekli aynı kelimeyi tekrarlıyor: mühür.",
           "Kuzgun, dikkat. Bu koridorda ısı kaynağı yok ama bir şey nefes alıyor. Büyük bir şey.",
           "Kraliyet mezarlığı. Merkez, tabuta yaklaştığını düşünüyor. Gizli kayıtları bul.",
-          "Taht odası. Geri dönüş yok Kuzgun. Allah yardımcın olsun."
+          "Taht odası. Geri dönüş yok Kuzgun. Allah yardımcın olsun.",
+          "Kuzgun, bu bir tapınak. Piramidin içinde olmaması gereken bir tapınak. Heykellere sırtını uzun süre dönme.",
+          "Su basmış geçitler. Telsiz suda boğuluyor Kuzgun. Suyun altına bakma, yalnızca yürü.",
+          "Ritüel odaları. Krokine güvenme; burada kapılar yer değiştiriyor.",
+          "Sunak salonu. Arıkan'ın son sinyali buradan geldi. Kuzgun... burada bir şey dinliyor."
         ];
 
         const START = { docs: {}, solved: {}, found: {}, hints: [], radio: [], explore: false };
@@ -10157,7 +10342,7 @@ window.HERO3D = (function () {
         const docView = (id) => () => {
           const d = DOCS[id], title = d[2].replace(/^Gizli kayıt · /, ""), secret = d[1] === "s";
           const kind = /band|bant|makara/i.test(title) ? "k-tape" : /zimmet/i.test(title) ? "k-form" : /Başkomiser|Kemal/.test(title) ? "k-env" : /Bekçi|defter/i.test(title) ? "k-ledger" : /Fotoğraf/i.test(title) ? "k-photo" : /tablet|yazıt|bilmece/i.test(title) ? "k-tablet" : "";
-          const ROM = ["I", "II", "III", "IV", "V", "VI"], no = id.toUpperCase().replace(/(\D)(\d)/, "$1-$2");
+          const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"], no = id.toUpperCase().replace(/(\D)(\d)/, "$1-$2");
           const stamp = secret ? (kind === "k-env" ? "AÇILMAYACAK" : "GİZLİ") : "KANIT";
           if (audio.ensureContext()) { audio.noise(0, 0.32, 0.12, "bandpass", 2600, 900); audio.noise(0.12, 0.22, 0.08, "highpass", 3200, 2400); }
           return `<div class="doc85w"><div class="doc85 ${kind}"><span class="holes"></span><span class="clip"></span>
@@ -10730,7 +10915,16 @@ window.HERO3D = (function () {
           { k: "tomb",   fog: [8, 12, 30],  near: 1.4, far: 7,   max: 0.9,  band: 0.6, rv: 0.62, fb: 0.24, dl: 0.2, vig: [2, 4, 16, 0.6], tint: "rgb(176,186,236)",
             dread: { silhouette: 0.6, behind: 0.6, knock: 2.5, blackout: 0.8, whisper: 1.2 } },
           { k: "throne", fog: [6, 3, 0],    near: 4,   far: 13,  max: 0.72, band: 0.3, rv: 1, fb: 0.52, dl: 0.46, vig: [4, 2, 0, 0.7],
-            dread: { silhouette: 0.4, behind: 0.5, knock: 0.7, blackout: 0, whisper: 2.6 } }
+            dread: { silhouette: 0.4, behind: 0.5, knock: 0.7, blackout: 0, whisper: 2.6 } },
+          // ---- BÖLÜM 2 ----
+          { k: "temple", fog: [30, 26, 20], near: 2,   far: 11,  max: 0.86, band: 0.4, rv: 1,    fb: 0.56, dl: 0.52, vig: [6, 4, 2, 0.62],  tint: "rgb(214,200,176)",
+            dread: { silhouette: 2.6, behind: 1.4, knock: 0.4, blackout: 0.4, whisper: 1 } },
+          { k: "flood",  fog: [6, 18, 22],  near: 0.8, far: 6.5, max: 0.94, band: 0.7, rv: 0.75, fb: 0.42, dl: 0.22, vig: [0, 6, 10, 0.72], tint: "rgb(150,190,196)",
+            dread: { silhouette: 0.8, behind: 1.6, knock: 0.6, blackout: 1.2, whisper: 1.4 } },
+          { k: "ritual", fog: [26, 6, 4],   near: 1,   far: 6,   max: 0.95, band: 0.6, rv: 0.4,  fb: 0.3,  dl: 0.12, vig: [16, 0, 0, 0.74], tint: "rgb(236,176,150)",
+            dread: { silhouette: 1.4, behind: 2, knock: 1.6, blackout: 1, whisper: 2 } },
+          { k: "altar",  fog: [10, 8, 14],  near: 3,   far: 12,  max: 0.82, band: 0.3, rv: 1,    fb: 0.6,  dl: 0.55, vig: [4, 2, 8, 0.76],  tint: "rgb(190,180,214)",
+            dread: { silhouette: 0.3, behind: 0.6, knock: 0.4, blackout: 0, whisper: 2.8 } }
         ];
         let zi = -1, pr = PROF[0], fs = [], vigC = null, props = [], tIn = 0, lastT = performance.now();
         let gust = 0, gustK = 1, dim = 0, dimT = 0, red = 0, black = 0, pres = 0, presT = 0, stillT = 0, lastPos = null, swapCd = 0;
@@ -10830,6 +11024,7 @@ window.HERO3D = (function () {
           if (k === "pillar") return spread(W, 5, 4, 37).map((c) => ({ t: "statue", x: c.x, y: c.y, pose: 0, seen: 0, unseen: 0 }));
           if (k === "tomb") return spread(W, 7, 3, 41).map((c) => ({ t: "coffin", x: c.x, y: c.y, pose: 0, seen: 0, unseen: 0 }));
           if (k === "throne") return spread(W, 4, 5, 53).map((c) => ({ t: "colossus", x: c.x, y: c.y }));
+          if (k === "temple") return spread(O.length ? O : W, 5, 5, 61).map((c) => ({ t: "shaft", x: c.x, y: c.y, ph: R() * 6 }));
           return [];
         }
 
@@ -11061,6 +11256,10 @@ window.HERO3D = (function () {
             const g = c.createRadialGradient(w / 2, horizon, 10, w / 2, horizon, w * 0.6); g.addColorStop(0, `rgba(255,190,80,${0.05 + pres * 0.1})`); g.addColorStop(1, "rgba(255,190,80,0)");
             c.save(); c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(0, 0, w, h); c.restore();
           }
+          if (pr.k === "flood") { c.fillStyle = `rgba(4,18,22,${0.12 + dim * 0.4})`; c.fillRect(0, 0, w, h); }
+          if (pr.k === "ritual") { c.save(); c.globalCompositeOperation = "multiply"; c.fillStyle = `rgba(255,${(170 + 40 * Math.sin(t * 1.3)) | 0},${(150 + 40 * Math.sin(t * 1.3)) | 0},1)`; c.fillRect(0, 0, w, h); c.restore(); }
+          if (pr.k === "altar") { c.fillStyle = `rgba(6,2,12,${0.18 + 0.08 * Math.sin(t * 0.4)})`; c.fillRect(0, 0, w, h); }
+          if (pr.k === "temple" && !lite) { const g = c.createLinearGradient(0, 0, 0, horizon); g.addColorStop(0, "rgba(0,0,0,.5)"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(0, 0, w, horizon); }
           if (vigC) c.drawImage(vigC, 0, 0, w, h);
         }
 
@@ -11073,6 +11272,10 @@ window.HERO3D = (function () {
             case "guard": d(0, 4, 0.08, "sawtooth", 36.7, 36, 0.3); d(0, 4, 0.05, "square", 51.9, 51, 0.3); audio.noise(0, 4, 0.04, "lowpass", 220, 120, 0.3); return 3.6;
             case "tomb": d(0, 10, 0.035, "sine", 32.7, 32.5, 4); d(1, 8, 0.012, "sine", 880, 878, 4); d(2, 7, 0.009, "sine", 1318, 1316, 3.5); return 10;
             case "throne": d(0, 8, 0.07, "sawtooth", 36.7, 36.5, 3); d(0, 8, 0.05, "sine", 55, 55, 3); d(0, 8, 0.03, "sawtooth", 73.4, 73, 3.5); audio.noise(0, 8, 0.03, "lowpass", 180, 120, 3); return 7;
+            case "temple": d(0, 10, 0.05, "sine", 38.9, 38.7, 4); d(0.5, 9, 0.03, "sine", 58.3, 58.1, 4); d(1, 8, 0.012, "triangle", 155.6, 155, 4); return 9;
+            case "flood": audio.noise(0, 8, 0.05, "lowpass", 260, 140, 3); d(0, 8, 0.05, "sine", 34.6, 34.4, 3); return 7.5;
+            case "ritual": d(0, 5, 0.06, "sawtooth", 38.9, 38.5, 0.8); d(0, 5, 0.03, "square", 58.3, 58, 0.8); audio.noise(0, 5, 0.03, "bandpass", 400, 300, 1); return 4.6;
+            case "altar": d(0, 10, 0.06, "sine", 30.9, 30.8, 4); d(0, 10, 0.02, "sawtooth", 61.7, 61.5, 4); d(2, 7, 0.008, "sine", 987.8, 986, 3); return 9.5;
             default: d(0, 7, 0.045, "sine", 41.2, 40.6, 3); return 11 + Math.random() * 5;   // giriş holü: neredeyse sessizlik
           }
         }
@@ -11084,6 +11287,10 @@ window.HERO3D = (function () {
             case "guard": if (r < 0.4) audio.playScrape(); else if (r < 0.75) audio.playGroan(0, true); else audio.playWhisper(0, 5, 0.06); break;
             case "tomb": if (r < 0.4) audio.playDrip(); else if (r < 0.7) audio.tone(0, 4, 0.018, "sine", 1760, 1750, 1.5); else audio.playCreak(); break;
             case "throne": if (r < 0.55) audio.playGroan(0, true); else audio.playWhisper(0, 4, 0.05); break;
+            case "temple": if (r < 0.4) audio.fx({ ec: 1, rv: 1 }, () => audio.vox(0, 2.4, 0.03, 120 + r * 40, 90, "a")); else if (r < 0.7) audio.playScrape(); else audio.playWhisper(0, 4, 0.05); break;
+            case "flood": if (r < 0.6) audio.fx({ ec: 1, rv: 1 }, () => audio.playDrip()); else audio.noise(0, 1.4, 0.06, "lowpass", 420, 120, 0.4); break;
+            case "ritual": if (r < 0.35) audio.fx({ ec: 1 }, () => { for (let i = 0; i < 4; i++) audio.noise(i * 0.32, 0.08, 0.3, "bandpass", 420, 300, 0.01); }); else if (r < 0.7) audio.vox(0, 3, 0.035, 100, 96, "u"); else audio.playWhisper(0, 5, 0.06); break;
+            case "altar": if (r < 0.6) audio.playWhisper(0, 4, 0.06); else audio.vox(0, 4, 0.03, 70, 60, "o"); break;
             default: if (r < 0.35) audio.playDrip(); else if (r < 0.55) audio.playCreak(); break;   // holde çoğu zaman hiçbir şey
           }
         }
@@ -11113,7 +11320,12 @@ window.HERO3D = (function () {
           pillar: { ad: "Yeraltı tapınağı",     root: 130.81, mq: "bayati", bpm: 70, ney: 0.55, oud: 0.55, choir: 0.75, drum: 0.55, drone: 0.6,  vowel: "a", lp: 7000, pat: "temple", rest: [3, 8],  gong: 0.25 },
           guard:  { ad: "Tehlikeli koridor",    root: 123.47, mq: "kurdi",  bpm: 82, ney: 0.3,  oud: 0.4,  choir: 0.3,  drum: 0.65, drone: 0.85, vowel: "u", lp: 3200, pat: "danger", rest: [4, 9],  gong: 0 },
           tomb:   { ad: "Kraliyet mezarlığı",   root: 116.54, mq: "saba",   bpm: 48, ney: 0.35, oud: 0.25, choir: 0.62, drum: 0.12, drone: 0.95, vowel: "o", lp: 2200, pat: "slow",   rest: [6, 14], gong: 0.45 },
-          throne: { ad: "Nekhtar'ın taht odası", root: 110.0,  mq: "hicaz",  bpm: 64, ney: 0.4,  oud: 0.45, choir: 0.9,  drum: 0.6,  drone: 1.0,  vowel: "a", lp: 8000, pat: "royal",  rest: [3, 8],  gong: 0.35 }
+          throne: { ad: "Nekhtar'ın taht odası", root: 110.0,  mq: "hicaz",  bpm: 64, ney: 0.4,  oud: 0.45, choir: 0.9,  drum: 0.6,  drone: 1.0,  vowel: "a", lp: 8000, pat: "royal",  rest: [3, 8],  gong: 0.35 },
+          // ---- BÖLÜM 2 ----
+          temple: { ad: "Lanetli tapınak",        root: 155.56, mq: "nikriz", bpm: 58, ney: 0.7,  oud: 0.3,  choir: 0.8,  drum: 0.3,  drone: 0.8,  vowel: "a", lp: 5000, pat: "temple2", rest: [4, 10], gong: 0.5 },
+          flood:  { ad: "Su basmış geçitler",     root: 103.83, mq: "kurdi",  bpm: 40, ney: 0.25, oud: 0.15, choir: 0.5,  drum: 0.05, drone: 1.0,  vowel: "o", lp: 1100, pat: "slow",    rest: [8, 16], gong: 0.2 },
+          ritual: { ad: "Ritüel odaları",         root: 116.54, mq: "nikriz", bpm: 76, ney: 0.35, oud: 0.5,  choir: 0.6,  drum: 0.7,  drone: 0.8,  vowel: "u", lp: 4200, pat: "ritual",  rest: [3, 7],  gong: 0.3 },
+          altar:  { ad: "Kâhinin sunağı",         root: 98.0,   mq: "saba",   bpm: 60, ney: 0.5,  oud: 0.35, choir: 1.0,  drum: 0.55, drone: 1.0,  vowel: "a", lp: 6500, pat: "royal",   rest: [3, 8],  gong: 0.6 }
         };
         // davul kalıpları (8'lik): G büyük davul, D düm, T tek, k hafif tek, z zil, - boş
         const PAT = {
@@ -11121,6 +11333,8 @@ window.HERO3D = (function () {
           temple: ["DT-DD-T-DT-DD-T-", "D-T-D-T-DkT-D-T-", "DT-D-kT-DT-DD-Tz"],
           danger: ["D-D-D-DTD-D-D-DT", "D-DkD-DTD-DkDTDT", "DD-DD-DTDD-DD-TT"],
           royal:  ["G-TTD-T-G-TTDTTT", "G-T-D-TzG-TTD-TT", "G-TTDkT-GkTTDTTz"],
+          temple2: ["D---T---D---T-z-", "D-----TkD---T---", "D---T-k-D---TT--"],
+          ritual: ["DkTkD-T-DkTkD-TT", "D-TkD-TkD-TkDTTz", "DkTkDkTkD-T-DkTT"],
           puzzle: ["----------------"]
         };
         const VOW = { a: [[730, 1], [1090, 0.5], [2440, 0.22]], o: [[570, 1], [840, 0.45], [2410, 0.18]], u: [[320, 1], [870, 0.3], [2240, 0.12]] };
@@ -11558,7 +11772,7 @@ window.HERO3D = (function () {
 
       // ================= HİKÂYE KARŞILAŞMALARI: dalga yok. Uyuyan, izleyen, takip eden mumyalar; mühürlü geçit; incelenecek izler =================
       const TALE = (() => {
-        const FLOOR = { a1: 1, a2: 1, b1: 1, c1: 1, d1: 1, e1: 1, f1: 1 };
+        const FLOOR = { a1: 1, a2: 1, b1: 1, c1: 1, d1: 1, e1: 1, f1: 1, g1: 1, h1: 1, i1: 1, j1: 1 };
         const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         const CH = [
           { // 1 · Giriş holü
@@ -11634,6 +11848,59 @@ window.HERO3D = (function () {
             clues: [
               { k: "lamp", t: "Arıkan'ın feneri", x: "Camı kırık, pili hâlâ dolu. Sapına kazınmış: <i>“S.A. 1982. Işığı tahta çevir.”</i>", give: { bat: 1 } }
             ]
+          },
+          // ================= BÖLÜM 2 · LANETLİ TAPINAK =================
+          { // 7 · Tapınak kapısı
+            sleep: ["mummy", "heavy", "mummy"], watch: 1, need: 1,
+            ev: {
+              "prog:0.2": { say: "Kuzgun... bu salon piramidin içine sığmaz. Ölçülerin yanlış olmalı. Tavanı göremiyorum.", sd: 2 },
+              "prog:0.6": { watcher: 1, thud: 1 },
+              "doc:g1": { say: "Arıkan bu tapınağa da girmiş. Taşların sırası notunda. Ve Kuzgun... piramit bunun üstüne sonradan mı yapılmış?" },
+              "doc:g2": { whisper: "...yüzünü ver...", say: "Maskeli olan mı? Kuzgun, o heykellerin yüzleri neden kazınmış? Birini bekliyorlarmış gibi.", sd: 1.5 },
+              "door": { ambush: ["mummy", "scout"], dark: 2, say: "Kapı açıldı ve bir şey taş gibi yere düştü. Silahını hazır tut.", sd: 0.6 },
+              "exit": { say: "Basamaklar ıslak. Aşağıda su sesi var Kuzgun. Önce Arıkan'ın notunu bul.", locked: 1 }
+            },
+            clues: [
+              { k: "chisel", t: "Kırık keski ve taş tozu", x: "Heykellerin yüzlerini kazımakta kullanılmış bir keski. Sapı yeni; 1984 yapımı askerî alet. Toz hâlâ yerde: biri yüzleri <b>yakın zamanda</b> kazımış.", give: { pAmmo: 6 }, say: "Askerî keski mi? Merkez bu tapınağı biliyordu Kuzgun. Bize yalan söylediler." },
+              { k: "rope", t: "Tavandan sarkan ip", x: "İp tavandaki karanlığa çıkıyor ve gergin. Ucu <b>yukarıdan bağlı</b>. Ama yukarıda yalnızca piramidin taşı var; bağlanacak bir yer yok.", give: { bat: 1 } }
+            ]
+          },
+          { // 8 · Su basmış geçitler
+            sleep: ["toxic", "mummy", "scout"], need: 1, stalker: "wraith",
+            ev: {
+              "prog:0.25": { say: "Suyun sıcaklığı sıfırın altında ama donmuyor. Kuzgun, termalde suyun altında bir şey kıpırdıyor.", sd: 2 },
+              "prog:0.6": { stalker: 1, dark: 1.6 },
+              "doc:h1": { say: "1984'te bir dalgıç ekibi mi? Kuzgun, o yıl burada kimse yoktu. Kayıtlara göre." },
+              "doc:h2": { whisper: "...aşağı...", thud: 1, say: "Deniz... Kuzgun, bu mektup kime yazılmış? Hayır, cevap verme.", sd: 2 },
+              "wake": { say: "Sudan bir şey kalktı! Sargıları ağır, yavaş ama durmuyor." }
+            },
+            clues: [
+              { k: "tank", t: "Boş dalgıç tüpü", x: "MERKEZ-9 damgalı oksijen tüpü. Manometre sıfırda. Tüpün üstüne tırnakla kazınmış: <i>“Dibi yok.”</i>", give: { filt: 1 } },
+              { k: "boot", t: "Sudan çıkan ayak izleri", x: "Islak ayak izleri sudan çıkıyor ve duvarın dibinde bitiyor. Çıplak ayak. Parmaklar <b>çok uzun</b>.", say: "Uzun parmaklar... Kuzgun, piramitte de böyle izler görmüştük." }
+            ]
+          },
+          { // 9 · Ritüel odaları
+            sleep: ["anubis", "mummy", "heavy"], watch: 2, need: 1,
+            ev: {
+              "prog:0.3": { watcher: 1, whisper: "...dört rahip..." },
+              "doc:i1": { say: "Ritüelin çarkları... Arıkan'ın el yazısı titriyor. O da korkmuş." },
+              "doc:i2": { ambush: ["anubis", "scout"], dark: 2.4, say: "Kuzgun! Odaların planı değişti, sensörlerim çıldırdı. Bir şey geliyor!", sd: 0.8 },
+              "door": { thud: 1, say: "Gizli bölme açıldı. Ama Kuzgun, bu odanın kapısı az önce başka yerdeydi." }
+            },
+            clues: [
+              { k: "chalk", t: "Yarım kalmış ritüel çemberi", x: "Dört rahibin yeri işaretli. Dördüncü yerde bir çift asker botu izi var. <b>Senin numaran.</b>", say: "Kuzgun... bot numaran kaç? Hayır, söyleme. Bilmek istemiyorum." },
+              { k: "cam", t: "Koç'un ikinci kamerası", x: "Filmi çıkarılmamış; sayaç 36'yı gösteriyor ama makine 24 pozluk. Lensin üstünde parmak izi değil, <b>yüz izi</b> var. İçinden yedek film çıkardın.", give: { film: 6 } }
+            ]
+          },
+          { // 10 · Kâhinin sunağı
+            boss: "oracle", goal: "◆ Sessiz Kâhin · dört sunağı yak", need: 0,
+            ev: {
+              "prog:0.15": { whisper: "...dinliyorum...", dark: 1.2 },
+              "doc:j1": { say: "Arıkan'ın son notu: sunağın ışığında beden bulur. Kuzgun, köşelerdeki dört sunağı yak. Flaşın da işe yarayacak." }
+            },
+            clues: [
+              { k: "crate", t: "Flaş ampulü sandığı", x: "Koç'un yedek malzemesi. İçinde film ve bir not: <i>“Fotoğraf gerçeği gösteriyor. Ötekiler yalan.”</i>", give: { film: 6 } }
+            ]
           }
         ];
         const DOC_SAY = {
@@ -11641,7 +11908,7 @@ window.HERO3D = (function () {
           a3: "Halil Aras... Kuzgun, dosyandaki soyadın... Neyse. Devam et. Sonra konuşuruz.",
           b2: "Gece Kalbi hâlâ atıyor. Sismografımız da onu duyuyor: saniyede bir."
         };
-        const GIVE = { ammo: "fişek", pAmmo: "tabanca mermisi", bat: "pil", med: "sağlık paketi", filt: "filtre" };
+        const GIVE = { ammo: "fişek", pAmmo: "tabanca mermisi", bat: "pil", med: "sağlık paketi", filt: "filtre", film: "film pozu" };
 
         let mapW = 0, dist = null, maxD = 1, exit = null, clues = [], near = null, flow = null, flowH = null, flowT = 0, noise = null, noiseT = 0;
         const flows = new Map();   // co-op: her arkadaşın yol haritası (yuva → bfs)
@@ -11939,7 +12206,7 @@ window.HERO3D = (function () {
         function clueCard(cl, gave, done, tot) {
           const items = gave ? Object.entries(gave).map(([k, v]) => `<span>+${v} ${GIVE[k].toLocaleUpperCase("tr")}</span>`).join("") : "";
           return `<div class="ev">
-            <div class="hd"><span>SAHA NOTU · İZ ${done}/${tot}</span><span>BÖLÜM ${ROMAN[state.wave] || state.wave} · 1985</span></div>
+            <div class="hd"><span>SAHA NOTU · İZ ${done}/${tot}</span><span>${hallLabel(state.wave)} · 1985</span></div>
             <div class="stamp">İNCELENDİ</div>
             <div class="bd">
               <div class="pol">${sketchOf(cl.t)}<i>K. Kuzgun eskizi</i></div>
@@ -11998,6 +12265,7 @@ window.HERO3D = (function () {
               if (g.ammo) p.ammo = Math.min(MAX_AMMO, p.ammo + g.ammo);
               if (g.pAmmo) p.pAmmo = Math.min(99, p.pAmmo + g.pAmmo);
               for (const k of ["bat", "med", "filt"]) if (g[k] && p.inv) inv[k] += g[k];
+              if (g.film) SIR.addFilm(g.film);
               state._lastAmmo = p.ammo;
               got = `<br><br><b>Aldın:</b> ${Object.entries(g).map(([k, v]) => `+${v} ${GIVE[k]}`).join(", ")}`;
               updateHUD();
@@ -12213,7 +12481,7 @@ window.HERO3D = (function () {
         loadMap = function (n) { _lm(n); setup(n); };
         return {
           waves: false, populate, behave, tick, goal, prog,
-          title: () => `BÖLÜM ${state.wave}`,
+          title: () => hallLabel(state.wave),
           noise(w) { const r = w === 1 ? 10 : w === 4 ? 8 : w === 2 ? (state.player.sup !== false ? 2.5 : 9) : 0; if (!r) return; const p = state.player; noise = { x: p.x, y: p.y, r }; noiseT = 0.2; },
           get exit() { return exit; }, get clues() { return clues; }, descend, spawnWatcher, spawnStalker, fire, F, T,
           noiseAt(x, y, w) { const r = w === 1 ? 10 : w === 4 ? 8 : w === 2 ? 2.5 : 0; if (r) { noise = { x, y, r }; noiseT = 0.2; } },
@@ -12225,6 +12493,717 @@ window.HERO3D = (function () {
             if (CO.host && w === state.wave) { if (cl.say) RADIO.send(cl.say, 1.4); if (cl.whisper) whisper(); }
           }
         };
+      })();
+
+      // ================= KEŞİF SİSTEMLERİ ve BÖLÜM 2 · LANETLİ TAPINAK =================
+      // Kamera [5] (24 poz, gizli izleri yalnız fotoğraf gösterir), 1985 ses kasetleri, değişen hiyeroglifler,
+      // gerçeklik bozulmaları, arkada beliren gölgeler, bakılmayınca yer değiştiren heykeller, su basmış geçitler,
+      // planı değişen ritüel odaları ve Sessiz Kâhin.
+      const SIR = (() => {
+        const R = Math.random, TAU = Math.PI * 2;
+        const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const P = () => state.player;
+        const D = () => { const p = P(); if (!p.sir) p.sir = { film: 24, ph: {}, tp: {}, gl: {}, al: {}, ev: {}, shots: 0 }; return p.sir; };
+        const mOf = (w) => (w - 1) % MAPS.length;
+        const facing = (p, o) => Math.abs(ang(Math.atan2(o.y - p.y, o.x - p.x) - p.dir));
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const live = () => state.mode === "playing" && !state.bossFall && !LORE.isOpen() && !P().down;
+        const sees = (o, maxD, cone) => { const p = P(), d = dist(p, o); return d < maxD && facing(p, o) < cone && hasLineOfSight(p.x, p.y, o.x, o.y); };
+        const snd = (fn) => { try { if (audio.ensureContext()) fn(); } catch (_) {} };
+        const behindPan = (o) => { const p = P(), a = ang(Math.atan2(o.y - p.y, o.x - p.x) - p.dir); return { pan: Math.max(-1, Math.min(1, Math.sin(a))) * 0.9, lp: Math.abs(a) > 1.9 ? 1400 : 0, rv: 1 }; };
+        const rng = (s) => () => (s = (s * 9301 + 49297) % 233280) / 233280;
+
+        // ---------------- veriler ----------------
+        // Kamera izleri: çıplak gözle görünmez, yalnız flaşlı fotoğrafta çıkar. st: fotoğraf duvarda bir zula ortaya çıkarır
+        const MARKS = [
+          [{ k: "hand", t: "Duvardaki el izleri", x: "Banyo edilen karede, gözle görmediğin onlarca el izi var. Hepsi duvarın <b>içinden</b> dışarı bastırılmış gibi; avuç içleri sana dönük." },
+           { k: "door", t: "Sıvanın altındaki oyuk", x: "Flaşta derzler farklı çıkıyor: duvarın dibi sonradan örülmüş. Taşı itince bir oyuk açıldı.", st: { give: { ammo: 4, film: 3 }, tape: "t1" } }],
+          [{ k: "steps", t: "Kumdaki ayak izleri", x: "Fotoğrafta kumun üstünde çıplak ayak izleri var. Senin geldiğin yönden geliyorlar ve tam <b>fotoğrafı çektiğin yerde</b> bitiyorlar." },
+           { k: "door", t: "Kumla örtülmüş zula", x: "Karede kumun altında köşeli bir gölge var. Eşeleyince bir sandık kapağı çıktı.", st: { give: { pAmmo: 6 }, tape: "t2" } }],
+          [{ k: "figure", t: "Sütunların arasındaki figür", x: "İki sütunun arasında, ışığın tam bittiği yerde biri duruyor. Çekerken orada kimse yoktu. Figürün başı <b>yana eğik</b>." },
+           { k: "glyph", t: "Görünmeyen yazıt", x: "Taşın üstünde flaşta parlayan bir yazı: <i>“SAYMAYI BIRAK.”</i> Altındaki taş gevşek.", st: { give: { bat: 1, film: 3 }, tape: "t3" } }],
+          [{ k: "fingers", t: "Uzun parmak izleri", x: "Duvarın tepesinden yere kadar inen beş ince çizgi. Bir el. Parmakları <b>kolun kendisi kadar uzun</b>." },
+           { k: "door", t: "Terazinin arkasındaki niş", x: "Fotoğrafta duvarın bu kısmı yok; arkasında bir niş görünüyor. Elini uzatınca taş boşluğa düştü.", st: { give: { med: 1 }, tape: "t4" } }],
+          [{ k: "face", t: "Lahitteki yüz", x: "Lahdin yüzeyinde, ahşabın içinden bakan bir yüz. Fotoğrafı ikinci kez çektim: yüz <b>daha yakındı</b>." },
+           { k: "door", t: "Mezar duvarındaki boşluk", x: "Flaş taşların arasından geçip arkadaki karanlığı aydınlattı. Orada küçük bir oda var.", st: { give: { ammo: 4 }, tape: "t5" } }],
+          [{ k: "figure", t: "Tahtın yanındaki ikinci gölge", x: "Tahtın yanında iki gölge var. Biri senin. Ötekinin sahibi yok. Gölgenin elinde bir <b>gaz maskesi</b> var.", st: { give: { film: 4 }, tape: "t6" } }],
+          // ---- BÖLÜM 2 ----
+          [{ k: "glyph", t: "Ters piramit yazıtı", x: "Duvarda flaşla beliren bir çizim: piramidin altında ikinci, <b>ters</b> bir piramit. Ters olanın ucunda bir göz." },
+           { k: "door", t: "Heykelin kaidesindeki kapak", x: "Karede kaidenin önünde bir kapak çizgisi var. Kapak, içeriden <b>sürgülü</b>.", st: { give: { ammo: 5, film: 3 }, tape: "t7" } }],
+          [{ k: "water", t: "Suyun altındaki yüzler", x: "Fotoğrafta su saydam. Dipte, yan yana dizilmiş yüzler var. Hepsinin gözü açık. Biri <b>maske</b> takıyor." },
+           { k: "fingers", t: "Tavandaki ıslak izler", x: "Islak el izleri tavanda yürüyor. Su damlası yukarı doğru akıyor; fotoğrafta damlalar havada <b>yükselirken</b> donmuş.", st: { give: { filt: 1, pAmmo: 6 }, tape: "t8" } }],
+          [{ k: "steps", t: "Çemberin çevresindeki izler", x: "Ritüel çemberinin etrafında yüzlerce ayak izi var; hepsi aynı yöne dönmüş. <b>Sana.</b>" },
+           { k: "door", t: "Kapının eski yeri", x: "Fotoğrafta kapı başka yerde. Taşın üstünde, eski kapının izinde küçük bir oyuk kalmış.", st: { give: { ammo: 4, film: 3 }, tape: "t9" } }],
+          [{ k: "figure", t: "Sunakların arasındaki kâhin", x: "Flaşta tek bir figür kaldı. Yüzü yok; yüzünün olması gereken yerde kum akıyor.", st: { give: { med: 1 }, tape: "t10" } }]
+        ];
+        // 1985 ses kasetleri (makaralı/kaset): bir kısmı açıkta, bir kısmı yalnızca fotoğrafla bulunan zulalarda
+        const TAPES = {
+          t1: { m: 0, who: "MERKEZ-9 · ALBAY DEMİRKAYA", date: "02.10.1985", lines: ["Kayıt başladı. Kuzgun'a görev dosyasının tamamı verilmeyecek.", "Eğer içeriden gelen sinyal kesilirse giriş mühürlenecek. İçeride kim olursa olsun.", "Bu bandı dinleyen... Kuzgun, eğer sensen: üzgünüm."], say: "Albay'ın sesi bu. Kuzgun... ben bu bandı hiç duymadım. Yemin ederim." },
+          t2: { m: 1, who: "DR. SELİN ARIKAN", date: "21.09.1982", lines: ["Kum odalarındayız. Koç fotoğraf çekmeden duramıyor.", "Banyo ettiğimiz karelerde bizim görmediğimiz şeyler var. Ayak izleri, eller...", "Ona flaşı yalnız gerektiğinde kullanmasını söyledim. Flaş... bir şeyi uyandırıyor."], say: "Arıkan'ın ekibi de kamera kullanmış. Kuzgun, fotoğraflarına iyi bak." },
+          t3: { m: 2, who: "ONUR DEMİR · KAZI EKİBİ", date: "23.09.1982", lines: ["Sütunları saydım. Altmış dört.", "Tekrar saydım. Altmış beş.", "Üçüncü kez saymadım. Hocam saymayı bırak dedi. Neden bıraktığımı hatırlamıyorum."] },
+          t4: { m: 3, who: "NAZLI YALÇIN · KAZI EKİBİ", date: "25.09.1982", lines: ["Terazinin önündeyim. Koç'u tarttı. Bana bakmadı bile.", "Kefede tüy yok. Kum var. Kum... aşağı akıyor.", "Biri adımı söylüyor. Kendi sesimle."], say: "Yalçın... Kuzgun, bu bandın tarihi Yalçın'ın kaybolduğu günden iki gün sonra." },
+          t5: { m: 4, who: "MERKEZ-9 · DALGIÇ EKİBİ", date: "09.03.1984", lines: ["Mezarlığın altında su var. Üç dalgıç hazır.", "Merkez'in emri: aşağıda ne bulursanız bulun, yüzeye çıkarmayın.", "...ikinci ekip olarak kayda geçin. Birinci ekibin adı dosyada yok."], say: "1984'te bir dalgıç ekibi mi? Kuzgun, bize bundan kimse bahsetmedi." },
+          t6: { m: 5, who: "DR. SELİN ARIKAN", date: "28.09.1982", lines: ["Tahtın arkasında bir kapı var. Haritada yok. Piramidin planında yok.", "Basamaklar aşağı iniyor; taşlar piramitten eski.", "Aşağıda bir tapınak var. Ve tapınakta biri... dinliyor."] },
+          t7: { m: 6, who: "DR. SELİN ARIKAN", date: "29.09.1982", lines: ["Heykellerin yüzleri kazınmış. Hepsinin. Biri hariç.", "O heykelin yüzü... maske takıyor. Bizim maskelerimizden.", "Kim oydu bunu? Ne zaman? Bu taşlar dört bin yıllık."], say: "Maskeli heykel mi? Kuzgun, gaz maskeni çıkarma. Ne olursa olsun." },
+          t8: { m: 7, who: "MERKEZ-9 · DALGIÇ 2", date: "11.03.1984", lines: ["Akıntı yukarı doğru. Su aşağıdan geliyor.", "İp bitti. Dibini görmedim.", "Dibi beni gördü. Çıkıyorum. Çıkıyorum. Neden hâlâ iniyorum?"] },
+          t9: { m: 8, who: "BURAK KOÇ · FOTOĞRAFÇI", date: "30.09.1982", lines: ["Bu odaya üç kez girdim. Üçünde de başka bir odaydı.", "Fotoğraflarda kapılar başka yerde. Fotoğraflar doğru söylüyor, gözlerim değil.", "Hocam yolu ezberleme diyor. Yolu dinle."], say: "Koç'un sesi... Kuzgun, Koç'un cesedini kum odalarında bulmuştuk. Bu bant ondan sonra kaydedilmiş." },
+          t10: { m: 9, who: "MERKEZ-9 · 1961 ARŞİVİ", date: "14.10.1961", lines: ["Bekçi Halil Aras'ın ifadesi. Oğlu yanında, yedi yaşında.", "Çocuk sorulara cevap vermiyor. Yalnızca bir şey söylüyor:", "‘Aşağıdaki kapı benim adımı biliyor.’ Çocuğun adı: Deniz."], say: "Deniz Aras... Kuzgun. Bu senin dosyan. Bu sensin." }
+        };
+        // Görünür kaset nesneleri (diğerleri zulalarda): Bölüm 1'de iki tane, Bölüm 2'de her salonda bir tane daha
+        const OPEN_TAPES = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: ["t11"], 7: ["t12"], 8: ["t13"], 9: [] };
+        Object.assign(TAPES, {
+          t11: { m: 6, who: "MERKEZ-9 · KUZGUN'UN TELSİZİ", date: "15.10.1985", lines: ["Bu kayıt senin telsizinden alındı Kuzgun.", "Tarih: yarın.", "...Güvercin? Beni duyuyor musun? Aşağıda kapı açık. Aşağıda biri benim maskemi takıyor."], say: "Kuzgun... o bant senin sesin. Ama sen hiç böyle bir şey söylemedin. Daha söylemedin." },
+          t12: { m: 7, who: "DR. SELİN ARIKAN", date: "30.09.1982", lines: ["Su yükseliyor. Ama ayaklarım kuru.", "Suyun içinden ekibin sesleri geliyor; hepsi aynı anda konuşuyor.", "Bir cümle anlıyorum: ‘Kapak açılmasın.’"] },
+          t13: { m: 8, who: "BİLİNMEYEN SES", date: "—", lines: ["(Uzun bir sessizlik.)", "(Taş sürtünmesi. Biri dört kez kapı çalıyor.)", "(Bandın sonunda çok yakından bir nefes.)"], say: "O bandı kapat Kuzgun. Lütfen." }
+        });
+        // Değişen hiyeroglifler: her okumada (aradan bakmadığın bir an geçmişse) yazı değişir
+        const GLYPH = [
+          { t: "Giriş yazıtı", g: [[0, 3, 2], [0, 3, 2, 6], [0, 6, 2, 6], [6, 6, 6, 6]], v: ["“Dört kişi girdi.”", "“Beş kişi girdi.”", "“Beş kişi girdi. Biri çıktı.”", "“Beş kişi girdi. Biri sensin.”"] },
+          { t: "Kâtibin yazıtı", g: [[4, 1, 7], [4, 7, 1], [7, 7], [7, 7, 7, 7]], v: ["Kumda yürüyen bir kâtip.", "Kâtip durmuş, arkasına bakıyor.", "Kâtip yok. Yazıtta yalnızca ayak izleri var.", "Ayak izleri yazıttan dışarı çıkıyor."] },
+          { t: "Sütun yazıtı", g: [[2], [2, 2], [3, 3], [2, 2, 2, 2, 2]], v: ["Sütunlar ve bir göz.", "Sütunlar ve iki göz.", "Sütunlar. Gözler kapalı.", "Sütun yok. Hepsi göz."] },
+          { t: "Terazi yazıtı", g: [[7, 3], [7, 2], [7, 5, 2], [7, 7, 7]], v: ["Terazinin bir kefesinde yürek.", "Kefede bir maske.", "Kefede bir gaz maskesi.", "Kefede bir numara kazınmış: 47. Maskenin seri numarası da 47."] },
+          { t: "Kartuş", g: [[0, 5], [0, 5, 6], [3, 6], []], v: ["Kraliyet kartuşu. Ad kazınmış.", "Kartuşta yeni bir ad belirmiş; okunmuyor.", "Kartuşta iki işaret var: D... A...", "Kartuş boş. Altında: “Sıra sende.”"] },
+          { t: "Güneş yazıtı", g: [[0], [0, 1], [2], [2, 2]], v: ["Güneş tahtın üstünde.", "Güneş tahtın altında.", "Güneş yok. Yerin altında bir göz.", "Göz açık."] },
+          { t: "Tapınak kabartması", g: [[0, 3], [0, 3, 2], [2, 0], [2]], v: ["Piramidin altında ikinci bir piramit, ters.", "Ters piramit daha büyük çizilmiş.", "Ters piramidin ucunda bir göz.", "Üstteki piramit bir kapak gibi çizilmiş."] },
+          { t: "Su yazıtı", g: [[1, 1], [1, 1, 2], [1, 2, 2], [1, 6]], v: ["Nil yukarıdan aşağı akıyor.", "Nil aşağıdan yukarı akıyor.", "Suyun içinde yüzler.", "Yüzlerden biri gaz maskeli."] },
+          { t: "Ritüel kabartması", g: [[5, 5, 5], [5, 5, 5, 5], [5, 5, 5], [6]], v: ["Üç rahip bir çemberin çevresinde.", "Dört rahip.", "Rahiplerden biri yazıttan çıkmış; yeri boş.", "Boş yerin hemen arkasında biri duruyor: sen."] },
+          { t: "Kâhinin yazıtı", g: [[2, 7], [2, 7, 2], [2, 2, 2], [6, 2, 6]], v: ["“Kâhin konuşmaz, yalnızca dinler.”", "“Kâhin seni dinliyor.”", "“Kâhin adını biliyor.”", "“DENİZ”"] }
+        ];
+        const ALTARS = [[7.5, 1.6], [17.5, 1.6], [7.5, 20.7], [17.5, 20.7]];
+
+        // ---------------- salon kurulumu ----------------
+        let W = 0, objs = [], marks = [], statues = [], shade = null, wake = null, near = null, prevV = false, prev5 = false;
+        let camCd = 0, chipT = 0, senseT = 0, distT = 160 + R() * 120, shadeT = 90, statueT = 0, flowT = 0, flow = null, shiftCd = 30, shiftV = 0, stepAcc = 0, lastXY = null, splashT = 0;
+        let lastRadio = "", mirrorT = 0, mirrorOn = false;
+        const N = MAP_SIZE;
+        const floorAt = (x, y) => !!state.map[y] && state.map[y][x] === 0;
+        function bfs(sx, sy) {
+          const d = new Int16Array(N * N).fill(-1); if (!floorAt(sx, sy)) return d;
+          const q = [sx + sy * N]; d[q[0]] = 0;
+          for (let i = 0; i < q.length; i++) { const c = q[i], x = c % N, y = (c / N) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b; if (nx < 0 || ny < 0 || nx >= N || ny >= N || !floorAt(nx, ny)) continue; const k = nx + ny * N; if (d[k] >= 0) continue; d[k] = d[c] + 1; q.push(k); } }
+          return d;
+        }
+        function setup(w) {
+          W = w; objs = []; marks = []; statues = []; shade = null; wake = null; near = null; shiftV = 0; shiftCd = 30; statueT = 0; lastXY = null;
+          const info = state.mapInfo, m = mOf(w), d = D(), r = rng(701 + m * 89);
+          const st = bfs(Math.floor(info.start.x), Math.floor(info.start.y));
+          const used = LORE.objs.map((o) => [o.x, o.y]).concat((TALE.clues || []).map((o) => [o.x, o.y]));
+          if (TALE.exit) used.push([TALE.exit.x, TALE.exit.y]);
+          const away = (x, y, rr) => used.every(([a, b]) => Math.hypot(a - x, b - y) >= rr);
+          const cells = [];
+          for (let k = 0; k < st.length; k++) if (st[k] > 3) { const x = k % N, y = (k / N) | 0; if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => !floorAt(x + a, y + b))) cells.push([x, y, st[k], r()]); }
+          cells.sort((a, b) => a[3] - b[3]);
+          const take = (minFrac) => {
+            let maxD = 1; for (const v of st) if (v > maxD) maxD = v;
+            const c = cells.find(([x, y, dd]) => dd >= maxD * minFrac && away(x + 0.5, y + 0.5, 3)) || cells.find(([x, y]) => away(x + 0.5, y + 0.5, 2));
+            if (!c) return null;
+            // duvara yasla: zemin hücresinin duvar tarafına 0,28 kaydır
+            const wall = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => !floorAt(c[0] + a, c[1] + b)) || [0, 0];
+            const o = { x: c[0] + 0.5 + wall[0] * 0.28, y: c[1] + 0.5 + wall[1] * 0.28, wx: wall[0], wy: wall[1] };
+            used.push([o.x, o.y]); return o;
+          };
+          (MARKS[m] || []).forEach((mk, i) => { const o = take(0.2 + 0.4 * i); if (o) marks.push(Object.assign(o, { i, mk, key: m + ":" + i })); });
+          const g = take(0.35); if (g) objs.push(Object.assign(g, { t: "s_glyph", seenT: 0, lastRead: -1e9, unseenSince: 0 }));
+          for (const id of OPEN_TAPES[m] || []) { const o = take(0.5); if (o) objs.push(Object.assign(o, { t: "s_tape", id })); }
+          for (const mk of marks) if (mk.mk.st && d.ph[mk.key]) objs.push({ t: "s_stash", x: mk.x, y: mk.y, key: mk.key, mk: mk.mk });
+          if (m === 6) placeStatues(st, r, used);
+          if (m === 9) ALTARS.forEach(([x, y], i) => objs.push({ t: "s_altar", x, y, i }));
+          if (m === 9 && !d.al[w]) d.al[w] = [0, 0, 0, 0];
+          flow = null; flowT = 0;
+        }
+        function placeStatues(st, r, used) {
+          const pick = [];
+          for (let k = 0; k < st.length; k++) { const x = k % N, y = (k / N) | 0; if (st[k] > 4 && (y < 8 || st[k] > 8)) pick.push([x, y, r()]); }
+          pick.sort((a, b) => a[2] - b[2]);
+          for (const [x, y] of pick) {
+            if (statues.length >= 7) break;
+            const o = { x: x + 0.5, y: y + 0.5 };
+            if (!used.every(([a, b]) => Math.hypot(a - o.x, b - o.y) > 2.2) || !statues.every((s) => dist(s, o) > 3.2)) continue;
+            statues.push(Object.assign(o, { t: "s_statue", mask: statues.length === 3, seenT: 0, unseen: 0, moved: 0, close: 0 }));
+          }
+          objs.push(...statues);
+        }
+
+        // ---------------- kamera ----------------
+        const css = document.createElement("style");
+        css.textContent = `
+          #sir-flash{position:absolute;inset:0;z-index:31;background:#fffbea;opacity:0;pointer-events:none}
+          #sir-chip{position:absolute;left:14px;bottom:88px;z-index:9;font:bold 12px "Courier New",monospace;letter-spacing:.12em;color:#d8c9a0;background:rgba(14,10,4,.78);border:1px solid #6a5226;padding:4px 9px;border-radius:2px;pointer-events:none;opacity:0;transition:opacity .4s}
+          #sir-chip.on{opacity:1}#sir-chip i{font-style:normal;color:#e05a3a}
+          #sir-chip.sense i{animation:sirBl .9s steps(2) infinite}@keyframes sirBl{50%{opacity:.15}}
+          #sir-prompt{position:absolute;left:50%;top:74%;transform:translateX(-50%);z-index:9;background:rgba(10,6,2,.85);border:1px solid #7a5a24;color:#e8d6a8;font:bold 13px Georgia,serif;padding:6px 14px;border-radius:4px;display:none;white-space:nowrap;cursor:pointer}
+          #sir-clock{position:absolute;inset:0;z-index:32;display:none;align-items:center;justify-content:center;pointer-events:none;font:bold clamp(40px,9vw,110px) "Courier New",monospace;color:rgba(220,40,20,.78);letter-spacing:.1em;text-shadow:0 0 24px rgba(255,40,10,.6);background:rgba(0,0,0,.55)}
+          body.sir-mirror #raycast-canvas{transform:scaleX(-1)}
+          #lore-modal .ev .photo{flex:0 0 300px;background:#efe6cf;padding:10px 10px 30px;box-shadow:0 4px 14px rgba(0,0,0,.5);transform:rotate(-2deg);position:relative}
+          #lore-modal .ev .photo img{display:block;width:280px;height:176px;object-fit:cover;filter:sepia(.35) contrast(1.08);animation:sirDev 2.6s ease-out}
+          #lore-modal .ev .photo i{position:absolute;left:0;right:0;bottom:7px;text-align:center;font:italic 12px Georgia,serif;color:#4a3216}
+          @keyframes sirDev{0%{filter:brightness(3.2) sepia(1) blur(2px);opacity:.2}60%{filter:brightness(1.2) sepia(.7)}100%{filter:sepia(.35) contrast(1.08)}}
+          #lore-modal .ev.tape{background:linear-gradient(170deg,#2a2620,#171410);color:#d8cfb4;font-family:"Courier New",monospace}
+          #lore-modal .ev.tape .hd{color:#c9b27a;border-color:#5a4a2a}
+          #lore-modal .ev.tape h2{color:#eadcb0;font-size:19px}
+          #lore-modal .deck{flex:0 0 190px;height:118px;background:#3a3428;border:2px solid #121008;border-radius:6px;position:relative;box-shadow:inset 0 0 18px rgba(0,0,0,.7)}
+          #lore-modal .deck .win{position:absolute;left:20px;right:20px;top:24px;height:58px;background:#0c0a06;border-radius:4px;border:1px solid #6a5a3a}
+          #lore-modal .deck .reel{position:absolute;top:30px;width:46px;height:46px;border-radius:50%;background:repeating-conic-gradient(#8a7a5a 0 20deg,#2a2418 20deg 60deg);border:3px solid #b8a070;animation:sirReel 1.6s linear infinite}
+          #lore-modal .deck .reel.a{left:30px}#lore-modal .deck .reel.b{right:30px;animation-duration:2.3s}
+          #lore-modal .deck .lab{position:absolute;left:12px;right:12px;bottom:8px;font:bold 10px "Courier New",monospace;color:#1a1408;background:#d9c48a;text-align:center;padding:2px;letter-spacing:.08em}
+          #lore-modal .deck .led{position:absolute;right:10px;top:8px;width:8px;height:8px;border-radius:50%;background:#e0301a;box-shadow:0 0 8px #ff3a1a;animation:sirBl 1s steps(2) infinite}
+          @keyframes sirReel{to{transform:rotate(360deg)}}
+          #lore-modal .ev.tape .body{min-height:7em;color:#e8dfc4}
+          #lore-modal .ev.tape .body p{margin:0 0 6px}
+          #lore-modal .glyphs{flex:0 0 200px;height:150px;background:linear-gradient(160deg,#6a5a40,#3a3020);border:3px solid #2a2014;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:4px;padding:8px;box-shadow:inset 0 0 22px rgba(0,0,0,.6)}
+          @media (max-width:560px){#lore-modal .ev .photo{flex-basis:auto}#lore-modal .ev .photo img{width:100%}}`;
+        document.head.appendChild(css);
+        const stage = document.getElementById("game-stage");
+        const flashEl = document.createElement("div"); flashEl.id = "sir-flash"; stage.appendChild(flashEl);
+        const chip = document.createElement("div"); chip.id = "sir-chip"; stage.appendChild(chip);
+        const prompt = document.createElement("div"); prompt.id = "sir-prompt"; stage.appendChild(prompt);
+        const clockEl = document.createElement("div"); clockEl.id = "sir-clock"; clockEl.textContent = "03:33"; stage.appendChild(clockEl);
+        prompt.addEventListener("click", () => act());
+
+        function addFilm(n) { const d = D(); d.film = Math.min(36, d.film + n); chipT = 4; }
+        function chipText() {
+          const d = D(), sense = senseT > 0;
+          chip.className = (chipT > 0 || sense ? "on" : "") + (sense ? " sense" : "");
+          const t = `📷 FİLM ${String(d.film).padStart(2, "0")}${sense ? " · <i>◉</i> KAMERA BİR ŞEY SEZİYOR" : ""}`;
+          if (chip.dataset.t !== t) { chip.dataset.t = t; chip.innerHTML = t; }
+        }
+        function project(o, Wd, Hd, fov) {
+          const p = P(), a = ang(Math.atan2(o.y - p.y, o.x - p.x) - p.dir), d = Math.max(0.3, dist(p, o) * Math.cos(a));
+          if (Math.abs(a) > fov * 0.55) return null;
+          const sx = Wd / 2 + Math.tan(a) / Math.tan(fov / 2) * Wd / 2, size = Hd / d;
+          return { sx, size, fl: Hd / 2 + size / 2, d };
+        }
+        // fotoğraftaki görünmez şeyler: soluk, gümüşi çizimler
+        function drawGhost(c, k, s, Wd, Hd) {
+          const { sx, size, fl } = s, top = fl - size;
+          c.save(); c.globalCompositeOperation = "screen"; c.strokeStyle = c.fillStyle = "rgba(240,236,222,.82)"; c.lineWidth = Math.max(1, size * 0.012); c.shadowColor = "#fff"; c.shadowBlur = 8;
+          const hand = (x, y, sc, rot) => { c.save(); c.translate(x, y); c.rotate(rot); c.scale(sc, sc); c.globalAlpha = 0.55; c.beginPath(); c.ellipse(0, 0, 9, 11, 0, 0, TAU); c.fill(); for (let f = 0; f < 5; f++) { c.save(); c.rotate(-0.7 + f * 0.33); c.fillRect(-2, -26, 4, 16); c.restore(); } c.restore(); };
+          if (k === "hand") { for (let i = 0; i < 14; i++) hand(sx + (Math.sin(i * 7.3) * 0.45) * size, top + size * (0.15 + ((i * 0.37) % 0.7)), size / 140, Math.sin(i * 3.1) * 0.6); }
+          else if (k === "steps") { for (let i = 0; i < 9; i++) { const t = i / 8, x = sx + (Wd / 2 - sx) * t + (i % 2 ? 1 : -1) * size * 0.06, y = fl + (Hd - fl) * t * 0.9, sc = (size / 160) * (1 + t * 3); c.globalAlpha = 0.5; c.beginPath(); c.ellipse(x, y, 5 * sc, 11 * sc, 0, 0, TAU); c.fill(); } }
+          else if (k === "figure") { c.globalAlpha = 0.6; const h = size * 0.95, w = size * 0.18; c.beginPath(); c.ellipse(sx + w * 0.4, fl - h + w * 0.55, w * 0.42, w * 0.55, 0.5, 0, TAU); c.fill(); c.fillRect(sx - w / 2, fl - h + w * 1.05, w, h * 0.8); c.fillRect(sx - w * 0.85, fl - h + w * 1.2, w * 0.3, h * 0.55); c.fillRect(sx + w * 0.55, fl - h + w * 1.2, w * 0.3, h * 0.55); }
+          else if (k === "fingers") { c.globalAlpha = 0.7; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(sx - size * 0.12 + i * size * 0.06, top + size * 0.05); c.quadraticCurveTo(sx - size * 0.1 + i * size * 0.07, top + size * 0.5, sx - size * 0.08 + i * size * 0.05, fl - size * 0.02); c.stroke(); } }
+          else if (k === "face") { c.globalAlpha = 0.55; c.beginPath(); c.ellipse(sx, top + size * 0.55, size * 0.12, size * 0.16, 0, 0, TAU); c.stroke(); c.fillStyle = "rgba(10,8,6,.9)"; c.beginPath(); c.ellipse(sx - size * 0.045, top + size * 0.52, size * 0.025, size * 0.035, 0, 0, TAU); c.ellipse(sx + size * 0.045, top + size * 0.52, size * 0.025, size * 0.035, 0, 0, TAU); c.fill(); c.beginPath(); c.ellipse(sx, top + size * 0.64, size * 0.03, size * 0.05, 0, 0, TAU); c.fill(); }
+          else if (k === "water") { c.globalAlpha = 0.5; for (let i = 0; i < 5; i++) { const x = sx + (i - 2) * size * 0.14, y = fl + (Hd - fl) * 0.35; c.beginPath(); c.ellipse(x, y, size * 0.05, size * 0.065, 0, 0, TAU); c.stroke(); c.fillRect(x - size * 0.02, y - size * 0.01, size * 0.012, size * 0.012); c.fillRect(x + size * 0.01, y - size * 0.01, size * 0.012, size * 0.012); } }
+          else if (k === "glyph") { c.globalAlpha = 0.8; for (let i = 0; i < 4; i++) LORE.glyph(c, [0, 3, 2, 7][i], sx - size * 0.24 + i * size * 0.12, top + size * 0.35, size * 0.11, "rgba(250,240,210,.9)"); }
+          else if (k === "door") { c.globalAlpha = 0.6; c.strokeRect(sx - size * 0.16, fl - size * 0.42, size * 0.32, size * 0.42); c.beginPath(); c.moveTo(sx, fl - size * 0.42); c.lineTo(sx, fl); c.stroke(); }
+          else if (k === "behind") { const e = Wd * 0.86, y = Hd * 0.42; c.globalAlpha = 0.5; c.beginPath(); c.ellipse(e, y, Wd * 0.13, Hd * 0.32, -0.15, 0, TAU); c.fill(); c.fillStyle = "rgba(8,6,4,.95)"; c.beginPath(); c.ellipse(e - Wd * 0.04, y - Hd * 0.04, Wd * 0.018, Hd * 0.03, 0, 0, TAU); c.ellipse(e + Wd * 0.035, y - Hd * 0.04, Wd * 0.018, Hd * 0.03, 0, 0, TAU); c.fill(); }
+          c.restore();
+        }
+        function capture(found, extra) {
+          const src = document.getElementById("raycast-canvas"), Wd = 360, Hd = 226, k = document.createElement("canvas"); k.width = Wd; k.height = Hd;
+          const c = k.getContext("2d");
+          try { c.filter = "sepia(.85) contrast(1.25) brightness(1.35)"; c.drawImage(src, 0, 0, Wd, Hd); c.filter = "none"; } catch (_) { c.fillStyle = "#3a2e1e"; c.fillRect(0, 0, Wd, Hd); }
+          const fov = state.currentFov || Math.PI / 3;
+          for (const mk of found) { const s = project(mk, Wd, Hd, fov); if (s) drawGhost(c, mk.mk.k, s, Wd, Hd); }
+          for (const ex of extra) { if (ex.k === "behind") drawGhost(c, "behind", { sx: 0, size: 0, fl: 0 }, Wd, Hd); else { const s = project(ex, Wd, Hd, fov); if (s) drawGhost(c, ex.k, s, Wd, Hd); } }
+          const v = c.createRadialGradient(Wd / 2, Hd / 2, Hd * 0.2, Wd / 2, Hd / 2, Wd * 0.62); v.addColorStop(0, "rgba(255,250,230,.08)"); v.addColorStop(1, "rgba(20,12,4,.75)"); c.fillStyle = v; c.fillRect(0, 0, Wd, Hd);
+          for (let i = 0; i < 700; i++) { c.fillStyle = R() < 0.5 ? "rgba(255,255,255,.08)" : "rgba(0,0,0,.18)"; c.fillRect(R() * Wd, R() * Hd, 1, 1); }
+          c.fillStyle = "rgba(255,140,40,.85)"; c.font = "bold 11px 'Courier New',monospace"; c.fillText(`'85 10 15`, Wd - 74, Hd - 10);
+          try { return k.toDataURL("image/jpeg", 0.82); } catch (_) { return ""; }
+        }
+        function shoot() {
+          const d = D(), p = P();
+          if (!live() || camCd > 0) return;
+          if (d.film <= 0) { showToast("FİLM BİTTİ · KAMERA BOŞ", 1400); snd(() => audio.tone(0, 0.08, 0.2, "square", 300, 280)); chipT = 3; return; }
+          d.film--; d.shots++; camCd = 1.8; chipT = 6;
+          snd(() => { audio.noise(0, 0.04, 0.55, "highpass", 3200, 2000, 0.002); audio.tone(0.02, 0.05, 0.3, "square", 1400, 500); audio.noise(0.06, 0.08, 0.25, "bandpass", 1800, 900); audio.tone(0.25, 1.1, 0.045, "sine", 2200, 6400, 0.7); });
+          flashEl.style.transition = "none"; flashEl.style.opacity = "0.95"; void flashEl.offsetWidth; flashEl.style.transition = "opacity .7s ease-out"; flashEl.style.opacity = "0";
+          const found = marks.filter((mk) => !d.ph[mk.key] && sees(mk, 8.5, 0.55)), extra = [];
+          // flaş uyuyan mumyaları uyandırabilir (ışığı hissediyorlar)
+          for (const e of state.enemies) if (e.dormant && sees(e, 5, 0.6)) e._lit = 3;
+          const oracle = ORACLE.flash(p);
+          if (oracle) extra.push(...oracle);
+          // ender: fotoğrafta omzunun hemen arkasında biri
+          const ev = d.ev[W] || (d.ev[W] = {});
+          if (!found.length && !oracle && !ev.behind && d.shots > 3 && R() < 0.12) { ev.behind = 1; extra.push({ k: "behind" }); }
+          const shot = capture(found, extra);
+          setTimeout(() => develop(shot, found, extra), 950);
+          X.prog && X.prog("photo", 1);
+        }
+        function develop(shot, found, extra) {
+          if (state.mode !== "playing" && state.mode !== "paused") return;
+          const d = D(), m = mOf(W);
+          let title = "Fotoğraf", body = "Karede yalnızca taş, toz ve kendi flaşının parıltısı var.", cap = "boş kare";
+          const rev = [];
+          for (const mk of found) { d.ph[mk.key] = 1; rev.push(mk.mk); LORE.hint(`Fotoğraf: ${mk.mk.t}`); P().score += 200; if (mk.mk.st && !objs.some((o) => o.t === "s_stash" && o.key === mk.key)) objs.push({ t: "s_stash", x: mk.x, y: mk.y, key: mk.key, mk: mk.mk }); }
+          if (rev.length) { title = rev[0].t; body = rev.map((r) => r.x).join("<br><br>") + (rev.some((r) => r.st) ? "<br><br><b>Fotoğrafta görünen yerde gizli bir zula var.</b>" : ""); cap = "banyo edildi · 1985"; snd(() => { audio.playSting(0.2); audio.playWhisper(0.4, 1.6, 0.05); }); }
+          const be = extra.find((e) => e.k === "behind"), orc = extra.find((e) => e.k === "figure");
+          if (be) { title = "Fotoğraf"; body = "Karede bir şey yok... sonra fark ediyorsun: sağ kenarda, <b>omzunun hizasında</b>, kadraja çok yakın bir yüz var. Çektiğin anda arkanda duruyormuş."; cap = "?"; snd(() => { audio.playSting(0.1); audio.playBreath && audio.playBreath(0.6, 2, 1); }); RADIO.send("Kuzgun, flaşından hemen sonra telsizinde ikinci bir nefes duydum. Yalnız mısın?", 2.2); }
+          if (orc && !rev.length) { title = "Kâhinin fotoğrafı"; body = "Flaşta üç figürden yalnız biri kaldı. Ötekiler fotoğrafta yok: <b>yalan</b>. Gerçek olan şimdi görünüyor."; cap = "gerçek olan"; }
+          if (!rev.length && !be && !orc && marks.some((mk) => !d.ph[mk.key])) body += "<br><br><i>Arıkan'ın notu aklına geliyor: izler hep duvar diplerinde ve ışığın bittiği yerlerde.</i>";
+          const left = marks.filter((mk) => !d.ph[mk.key]).length;
+          LORE.show(() => `<div class="ev"><div class="hd"><span>KOÇ'UN KAMERASI · POZ ${String(d.shots).padStart(2, "0")}</span><span>${hallLabel(W)} · KALAN FİLM ${d.film}</span></div><div class="bd"><div class="photo">${shot ? `<img src="${shot}" alt="fotoğraf">` : ""}<i>${cap}</i></div><div class="tx"><h2>${title}</h2><div class="body">${body}</div></div></div><div class="ft"><span>BU SALONDA FOTOĞRAFLANMAMIŞ İZ: ${left ? "VAR" : "YOK"}</span><span>[V] / [J] kapat</span></div></div>`);
+          saveGame(true);
+        }
+
+        // ---------------- kasetler ----------------
+        let tapeTimer = 0;
+        function playTape(id) {
+          const t = TAPES[id]; if (!t) return;
+          const d = D(), first = !d.tp[id]; d.tp[id] = 1;
+          if (first) { LORE.hint(`Kaset: ${t.who} · ${t.date}`); P().score += 250; }
+          LORE.show(() => `<div class="ev tape"><div class="hd"><span>SES KAYDI · ${id.toUpperCase()}</span><span>${t.date}</span></div><div class="bd"><div class="deck"><div class="led"></div><div class="win"></div><div class="reel a"></div><div class="reel b"></div><div class="lab">${t.who}</div></div><div class="tx"><h2>${t.who}</h2><div class="body" id="sir-tape"></div></div></div><div class="ft"><span>▶ OYNATILIYOR · CIZIRTI</span><span>[V] / [J] kapat</span></div></div>`);
+          clearInterval(tapeTimer);
+          let li = 0, ci = 0, tick = 0;
+          const out = () => document.getElementById("sir-tape");
+          snd(() => { audio.playThud(0); audio.noise(0, 0.18, 0.3, "bandpass", 900, 300); });
+          tapeTimer = setInterval(() => {
+            const el = out(); if (!el || !LORE.isOpen()) { clearInterval(tapeTimer); return; }
+            tick++;
+            if (tick % 9 === 0) snd(() => audio.noise(0, 0.5, 0.035, "bandpass", 3200, 1800, 0.1));     // bant cızırtısı
+            if (li >= t.lines.length) { if (tick % 30 === 0) snd(() => audio.noise(0, 0.3, 0.05, "lowpass", 400, 120)); return; }
+            const line = t.lines[li];
+            if (ci === 0) snd(() => audio.vox(0, Math.min(4.5, line.length * 0.07), 0.07, /ARIKAN|YALÇIN|DALGIÇ 2/.test(t.who) ? 190 : 105, /ARIKAN|YALÇIN/.test(t.who) ? 170 : 92, "a"));
+            ci = Math.min(line.length, ci + 2);
+            const ps = t.lines.slice(0, li).map((s) => `<p>${s}</p>`).join("") + `<p>${line.slice(0, ci)}<span class="cur"></span></p>`;
+            el.innerHTML = ps;
+            if (ci >= line.length) { li++; ci = 0; tick = tick - (tick % 9); }
+          }, 55);
+          if (first && t.say) setTimeout(() => { if (state.mode === "playing" || state.mode === "paused") RADIO.send(t.say, 0.6); }, 600);
+          if (first && id === "t10") setTimeout(() => snd(() => { audio.playSting(0.05); audio.playWhisper(0, 3, 0.08); }), 2500);
+          saveGame(true);
+        }
+        function openStash(o) {
+          const d = D(), key = "z" + o.key; if (d.ev[key]) return;
+          d.ev[key] = 1; objs = objs.filter((x) => x !== o);
+          const g = o.mk.st.give || {}, p = P(), inv = p.inv || {};
+          if (g.ammo) p.ammo = Math.min(MAX_AMMO, p.ammo + g.ammo);
+          if (g.pAmmo) p.pAmmo = Math.min(99, (p.pAmmo || 0) + g.pAmmo);
+          for (const k of ["bat", "med", "filt"]) if (g[k] && p.inv) inv[k] = (inv[k] || 0) + g[k];
+          if (g.film) addFilm(g.film);
+          state._lastAmmo = p.ammo; updateHUD();
+          const NAMES = { ammo: "fişek", pAmmo: "tabanca mermisi", bat: "pil", med: "sağlık paketi", filt: "filtre", film: "film pozu" };
+          const got = Object.entries(g).map(([k, v]) => `+${v} ${NAMES[k]}`).join(", ");
+          snd(() => { audio.playScrape(0); audio.noise(0.3, 0.5, 0.2, "lowpass", 600, 140); });
+          showToast(`GİZLİ ZULA · ${got}${o.mk.st.tape ? " · BİR KASET" : ""}`, 2600);
+          LORE.hint(`Gizli zula: ${o.mk.t}`);
+          if (o.mk.st.tape) setTimeout(() => playTape(o.mk.st.tape), 700); else saveGame(true);
+        }
+
+        // ---------------- değişen yazıt ----------------
+        function glyphArt(ids) { const k = document.createElement("canvas"); k.width = 190; k.height = 140; const c = k.getContext("2d"); const n = Math.max(1, ids.length), s = Math.min(60, 170 / n); ids.forEach((g, i) => LORE.glyph(c, g, 95 - (n * s) / 2 + i * s, 70 - s / 2, s * 0.9, "#e8c46a")); if (!ids.length) { c.strokeStyle = "#8a6a3a"; c.lineWidth = 3; c.strokeRect(40, 30, 110, 80); } return k.toDataURL(); }
+        function readGlyph(o) {
+          const d = D(), m = mOf(W), G = GLYPH[m]; if (!G) return;
+          const now = performance.now(), st = d.gl[m] || (d.gl[m] = { n: 0, reads: 0 });
+          let changed = false;
+          if (o.unseenSince && now - o.unseenSince > 2500) o.away = true;
+          if (st.reads > 0 && o.away && st.n < G.v.length - 1) { st.n++; changed = true; }
+          o.away = false; o.unseenSince = 0;
+          st.reads++; o.lastRead = now;
+          const last = st.n === G.v.length - 1;
+          if (changed) snd(() => { audio.tone(0, 1.2, 0.05, "sine", 880, 860, 0.4); audio.playWhisper(0.2, 1.8, 0.05); if (last) audio.playSting(0.1); });
+          if (changed && last) { RADIO.send(m >= 6 ? "Kuzgun, o yazıtı ben de görüyorum kamerandan. Az önce orada başka bir şey yazıyordu." : "Kuzgun... yazıtlar değişmez. Değişmemeli.", 1.6); state.darkPulse = Math.max(state.darkPulse || 0, 1.2); }
+          LORE.hint(`Yazıt (${G.t}): ${G.v[st.n].replace(/<[^>]+>/g, "")}`);
+          LORE.show(() => `<div class="ev"><div class="hd"><span>DUVAR YAZITI · ${G.t.toUpperCase()}</span><span>${hallLabel(W)}</span></div><div class="bd"><div class="glyphs"><img src="${glyphArt(G.g[st.n])}" width="190" height="140" alt=""></div><div class="tx"><h2>${G.t}</h2><div class="body">Arıkan'ın sözlüğüyle çeviri:<br><br><b>${G.v[st.n]}</b>${changed ? "<br><br><i>Bunu az önce farklı okumuştun. İşaretler yer değiştirmiş.</i>" : st.reads === 1 ? "<br><br><i>Yazıtın kenarındaki taş tozu taze.</i>" : ""}</div></div></div><div class="ft"><span>OKUMA ${st.reads}</span><span>[V] / [J] kapat</span></div></div>`);
+        }
+
+        // ---------------- etkileşim ----------------
+        function act() {
+          if (!near || !live()) return;
+          const o = near;
+          if (o.t === "s_tape") { if (!D().tp[o.id]) objs = objs.filter((x) => x !== o); playTape(o.id); }
+          else if (o.t === "s_stash") openStash(o);
+          else if (o.t === "s_glyph") readGlyph(o);
+          else if (o.t === "s_altar") ORACLE.light(o);
+        }
+        function label(o) {
+          if (o.t === "s_tape") return "[V] Kaseti dinle";
+          if (o.t === "s_stash") return "[V] Gizli zulayı aç";
+          if (o.t === "s_glyph") return "[V] Yazıtı oku";
+          if (o.t === "s_altar") return ORACLE.lit(o.i) ? "" : "[V] Sunağı yak";
+          return "";
+        }
+        function findNear() {
+          const p = P(); let best = null, bs = 1e9;
+          for (const o of objs) {
+            if (!label(o)) continue;
+            const d = dist(p, o); if (d > 1.7) continue;
+            if ((facing(p, o) < 0.8 || d < 0.6) && d < bs && hasLineOfSight(p.x, p.y, o.x, o.y)) { bs = d; best = o; }
+          }
+          return best;
+        }
+
+        // ---------------- gerçeklik bozulmaları ----------------
+        const RS = RADIO.send.bind(RADIO);
+        RADIO.send = function (text, ...rest) { if (typeof text === "string" && !text.startsWith("…Bunu az önce")) lastRadio = text; return RS(text, ...rest); };
+        function distortion() {
+          const d = D(), ev = d.ev[W] || (d.ev[W] = {}), m = mOf(W);
+          const pool = ["mirror", "repeat", "wrong", "clock"].filter((k) => !ev[k]);
+          if (!pool.length || (ev.n || 0) >= 2) return false;
+          const k = pool[(R() * pool.length) | 0]; ev[k] = 1; ev.n = (ev.n || 0) + 1;
+          if (k === "mirror") {
+            mirrorOn = true; mirrorT = 5.5; document.body.classList.add("sir-mirror");
+            snd(() => { audio.tone(0, 5.5, 0.04, "sine", 62, 61, 1); audio.tone(0, 5.5, 0.02, "sine", 93.5, 93, 1.2); });
+            setTimeout(() => RADIO.send("Kuzgun, kameranın görüntüsü ters döndü. Sol sağ oldu. ...Şimdi düzeldi mi?", 0), 5800);
+          } else if (k === "repeat") {
+            if (!lastRadio) return false;
+            RS(lastRadio, 0.2);
+            setTimeout(() => RS("…Bunu az önce söyledim mi? Kuzgun, saatim üç dakika geri gitti.", 0), 7000);
+          } else if (k === "wrong") {
+            const other = (m + 1 + ((R() * (MAPS.length - 1)) | 0)) % Math.min(MAPS.length, m >= 6 ? 10 : 6);
+            showToast(`${hallLabel(other + 1)} · ${MAPS[other].name}`, 2300);
+            snd(() => audio.playWhisper(0, 2, 0.05));
+            setTimeout(() => { if (state.mode === "playing") showToast(`${hallLabel(W)} · ${state.mapInfo.name}`, 1800); }, 3200);
+          } else if (k === "clock") {
+            clockEl.style.display = "flex";
+            try { if (audio.ctx && audio.ctx.state === "running") audio.ctx.suspend(); } catch (_) {}
+            setTimeout(() => { clockEl.style.display = "none"; try { if (audio.ctx) audio.ctx.resume(); } catch (_) {} snd(() => audio.playSting(0.05)); }, 1700);
+            setTimeout(() => RADIO.send("Kuzgun? İki saniye boyunca telsizin tamamen sustu. Sinyal yok, cızırtı bile yok. Oradaysan bir şey söyle.", 0), 3800);
+          }
+          return true;
+        }
+        // arkanda beliren gölge: sesi arkadan gelir; dönünce bir an görünür, sonra yok olur
+        function spawnShade() {
+          const p = P();
+          for (let k = 0; k < 18; k++) {
+            const a = p.dir + Math.PI + (R() - 0.5) * 1.2, d = 3 + R() * 2.5, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+            if (!canMoveTo(x, y, 0.25) || !hasLineOfSight(p.x, p.y, x, y)) continue;
+            shade = { t: "s_shade", x, y, life: 7, seen: 0 }; objs.push(shade);
+            snd(() => audio.fx(behindPan(shade), () => { audio.noise(0, 0.25, 0.16, "lowpass", 380, 120, 0.02); audio.playWhisper(0.4, 1.4, 0.04); }));
+            return true;
+          }
+          return false;
+        }
+
+        // ---------------- heykeller (Tapınak kapısı) ----------------
+        function statueTick(dt) {
+          const p = P(); if (!statues.length) return;
+          if ((flowT -= dt) <= 0) { flowT = 0.5; flow = bfs(Math.floor(p.x), Math.floor(p.y)); }
+          for (const s of statues) {
+            const vis = dist(p, s) < 16 && facing(p, s) < (state.currentFov || 1.05) * 0.55 + 0.12 && hasLineOfSight(p.x, p.y, s.x, s.y);
+            if (vis) {
+              if (s.unseen > 3 && s.moved) { s.moved = 0; if (dist(p, s) < 3.2) { snd(() => { audio.playSting(0.05); audio.playThud(0); }); state.darkPulse = Math.max(state.darkPulse || 0, 0.9); const f = D().ev[W] || (D().ev[W] = {}); if (!f.stR) { f.stR = 1; RADIO.send("Kuzgun... o heykel az önce orada değildi. Yemin ederim değildi.", 0.8); } } }
+              s.unseen = 0; continue;
+            }
+            s.unseen += dt;
+            const d0 = dist(p, s);
+            if (s.unseen < 3.5 || d0 < 2.2 || d0 > 13 || !flow || R() > dt * 0.6 || state.enemies.some((e) => e.aware)) continue;
+            const cx = Math.floor(s.x), cy = Math.floor(s.y), here = flow[cx + cy * N];
+            let bx = -1, by = -1, best = here < 0 ? 9999 : here;
+            for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + a, ny = cy + b; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue; const v = flow[nx + ny * N]; if (v >= 0 && v < best) { best = v; bx = nx; by = ny; } }
+            if (bx < 0) continue;
+            const tgt = { x: bx + 0.5, y: by + 0.5 };
+            if (dist(p, tgt) < 2 || statues.some((o) => o !== s && dist(o, tgt) < 1.5) || (facing(p, tgt) < 0.75 && hasLineOfSight(p.x, p.y, tgt.x, tgt.y))) continue;
+            s.x = tgt.x; s.y = tgt.y; s.moved = 1; s.unseen = 3;
+            if (d0 < 9) snd(() => audio.fx(behindPan(s), () => { audio.noise(0, 0.6, 0.12 * (1 - d0 / 10), "lowpass", 260, 90, 0.05); audio.tone(0, 0.5, 0.04, "sawtooth", 46, 40); }));
+          }
+        }
+
+        // ---------------- su (Su basmış geçitler) ----------------
+        function waterPre(c, w, h, horizon) {
+          if (!state.mapInfo || !state.mapInfo.water) return;
+          const t = performance.now() / 1000, p = P(), hh = h - horizon; if (hh <= 2) return;
+          const g = c.createLinearGradient(0, horizon, 0, h); g.addColorStop(0, "rgba(4,10,12,.92)"); g.addColorStop(0.4, "rgba(10,26,30,.78)"); g.addColorStop(1, "rgba(18,40,44,.7)");
+          c.fillStyle = g; c.fillRect(0, horizon, w, hh);
+          c.save(); c.globalCompositeOperation = "lighter";
+          for (let i = 0; i < 26; i++) {
+            const k = (i + ((t * 0.35) % 1)) / 26, y = horizon + hh * k * k, a = 0.08 + 0.17 * k;
+            const ph = t * (1.2 + i * 0.07) + i * 1.7 - p.dir * 3;
+            c.fillStyle = `rgba(120,170,176,${a.toFixed(3)})`;
+            for (let s = 0; s < 3; s++) { const x = ((Math.sin(ph + s * 2.1) * 0.5 + 0.5) * w * 1.2) - w * 0.1; c.fillRect(x, y, w * (0.06 + 0.1 * k), Math.max(1, k * 2)); }
+          }
+          if (p.light) { const r = c.createRadialGradient(w / 2, horizon + hh * 0.55, 4, w / 2, horizon + hh * 0.55, w * 0.32); r.addColorStop(0, "rgba(190,210,200,.16)"); r.addColorStop(1, "rgba(190,210,200,0)"); c.fillStyle = r; c.fillRect(0, horizon, w, hh); }
+          c.restore();
+        }
+        function waterTick(dt) {
+          const p = P();
+          if (lastXY) { const mv = Math.hypot(p.x - lastXY.x, p.y - lastXY.y); stepAcc += mv; if (stepAcc > (state.isSprinting ? 0.95 : 0.8)) { stepAcc = 0; snd(() => { audio.noise(0, 0.22, 0.12, "bandpass", 1300, 500, 0.01); audio.noise(0.04, 0.35, 0.05, "lowpass", 500, 160, 0.05); }); } }
+          lastXY = { x: p.x, y: p.y };
+          if ((splashT -= dt) <= 0) { splashT = 3 + R() * 5; snd(() => audio.fx({ pan: (R() - 0.5) * 1.6, rv: 1 }, () => audio.playDrip())); }
+          // suyun altında yaklaşan bir şey (bir kez)
+          const ev = D().ev[W] || (D().ev[W] = {});
+          if (!ev.wake && !wake && TALE.F && Object.keys(LORE.data(p).docs).some((id) => id === "h1") && !state.enemies.some((e) => e.aware)) {
+            for (let k = 0; k < 20; k++) { const a = R() * TAU, d = 7 + R() * 3, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; if (canMoveTo(x, y, 0.3) && hasLineOfSight(p.x, p.y, x, y)) { wake = { t: "s_wake", x, y, life: 12 }; objs.push(wake); ev.wake = 1; RADIO.send("Kuzgun! Suyun altında bir şey sana doğru geliyor. Kıpırdama... ya da kaç. Bilmiyorum!", 0.4); break; } }
+          }
+          if (wake) {
+            wake.life -= dt; const d = dist(p, wake), sp = 1.6 * dt;
+            wake.x += (p.x - wake.x) / (d || 1) * sp; wake.y += (p.y - wake.y) / (d || 1) * sp;
+            if (R() < dt * 2) snd(() => audio.fx(behindPan(wake), () => audio.noise(0, 0.3, 0.08 * Math.max(0, 1 - d / 10), "lowpass", 300, 120, 0.05)));
+            if (d < 1.1 || wake.life <= 0) {
+              objs = objs.filter((o) => o !== wake); wake = null;
+              if (d < 1.1) { snd(() => { audio.noise(0, 0.6, 0.4, "bandpass", 900, 300, 0.01); audio.playSting(0.05); }); state.darkPulse = Math.max(state.darkPulse || 0, 1.6); stageShake(); setTimeout(() => RADIO.send("Geçti mi? Kuzgun, termalde altından geçti ve... aşağı indi. Çok aşağı.", 0), 2500); }
+            }
+          }
+        }
+
+        // ---------------- ritüel odaları: kapılar yer değiştirir ----------------
+        const SHIFT = [[10,7,0,1],[11,7,0,1],[10,8,0,1],[11,8,0,1],[7,11,1,0],[7,12,1,0],[15,11,1,0],[15,12,1,0]];
+        function shiftTick(dt) {
+          if ((shiftCd -= dt) > 0) return;
+          const p = P();
+          const cells = SHIFT.map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
+          if (cells.some((c) => dist(p, c) < 4 || hasLineOfSight(p.x, p.y, c.x, c.y))) { shiftCd = 1.5; return; }
+          const occ = [p, ...state.enemies].some((o) => SHIFT.some(([x, y]) => Math.floor(o.x) === x && Math.floor(o.y) === y));
+          if (occ) { shiftCd = 2; return; }
+          shiftV = 1 - shiftV;
+          for (const [x, y, A, B] of SHIFT) state.map[y][x] = shiftV ? B : A;
+          shiftCd = 28 + R() * 20;
+          snd(() => audio.fx({ pan: 0, rv: 1, lp: 1200 }, () => { audio.noise(0, 2.2, 0.16, "lowpass", 300, 80, 0.4); audio.tone(0, 1.8, 0.06, "sine", 44, 36, 0.3); }));
+          const ev = D().ev[W] || (D().ev[W] = {});
+          ev.sh = (ev.sh || 0) + 1;
+          if (ev.sh === 1) RADIO.send("Kuzgun, uzakta taş sürtündü. Krokine bak... hayır, bakma. Kapılar artık başka yerde olabilir.", 1.2);
+          if (ev.sh === 3) RADIO.send("Arıkan haklıymış. Yolu ezberleme Kuzgun. Dinle.", 1);
+        }
+
+        // ---------------- SESSİZ KÂHİN (Bölüm 2 boss'u) ----------------
+        const ORACLE = (() => {
+          const bar = document.createElement("div"); bar.id = "oracle-bar";
+          bar.style.cssText = "position:absolute;left:50%;top:7.5%;transform:translateX(-50%);z-index:9;width:min(420px,70%);display:none;text-align:center;font:bold 13px Georgia,serif;color:#ddd2f0;text-shadow:0 1px 3px #000;pointer-events:none";
+          bar.innerHTML = `<div class="n"></div><div style="position:relative;height:10px;border:1px solid #8a7ab8;background:rgba(0,0,0,.75)"><i style="display:block;height:100%;width:100%;background:linear-gradient(90deg,#2a1a4a,#b8a0e8)"></i></div><div class="s" style="font:11px 'Courier New',monospace;letter-spacing:.12em;margin-top:4px;color:#c9b27a"></div>`;
+          stage.appendChild(bar);
+          const st = () => D().al[W] || (D().al[W] = [0, 0, 0, 0]);
+          const litN = () => st().reduce((a, b) => a + b, 0);
+          const lit = (i) => !!st()[i];
+          const real = () => state.enemies.find((e) => e.isOracle && !e.isDecoy && !e._fall);
+          const phaseOf = (e) => (e.hp > e.maxHp * 0.6 ? 1 : e.hp > e.maxHp * 0.3 ? 2 : 3);
+          const inLight = (e) => ALTARS.some(([x, y], i) => lit(i) && Math.hypot(e.x - x, e.y - y) < 3.4);
+          const vuln = (e) => e.stun > 0 || litN() >= 4 || inLight(e);
+          let tipT = 0;
+          function light(o) {
+            const s = st(); if (s[o.i]) return;
+            s[o.i] = 1;
+            snd(() => { audio.noise(0, 0.5, 0.35, "bandpass", 700, 2400, 0.02); audio.tone(0, 1.4, 0.12, "sawtooth", 80, 120, 0.2); audio.noise(0.3, 2.5, 0.06, "lowpass", 900, 300, 1); });
+            const n = litN();
+            showToast(n >= 4 ? "DÖRT SUNAK YANIYOR · KÂHİNİN BEDENİ AÇIKTA" : `SUNAK YANDI · ${n}/4`, 2200);
+            const e = real();
+            if (e) {
+              if (!e.awake) wakeUp(e);
+              e.cd = Math.min(e.cd || 2, 0.6);
+              if (n >= 4) RADIO.send("Dört ışık! Kuzgun, artık her yerde vurabilirsin. Bitir onu!", 0.5);
+              else if (n === 1) RADIO.send("Işık yandı. Kâhin ışığın içine girince beden buluyor. Onu sunağa çek, öyle vur!", 0.6);
+            }
+            saveGame(true);
+          }
+          function wakeUp(e) {
+            e.awake = true; e.bossSleep = false; e.cd = 2; e.blinkT = 8; e.decoyT = 0; e.snuffT = 20;
+            snd(() => { audio.vox(0, 3.6, 0.22, 70, 48, "u"); audio.playWhisper(0.4, 4, 0.09); audio.tone(0, 3, 0.1, "sine", 55, 41, 0.6); });
+            showToast("☥ SESSİZ KÂHİN UYANDI", 2600);
+            RADIO.send("Kuzgun, önündeki şeyde termal iz yok, ses yok, hiçbir şey yok. Arıkan yazmıştı: sunağın ışığında beden bulur. Köşelerdeki dört sunağı yak!", 0.5);
+            LORE.hint("Sessiz Kâhin: ışıksız yerde mermiler içinden geçer. Sunakları yak, onu ışığa çek. Flaş sahte kopyaları siler.");
+          }
+          function spawnDecoys(e) {
+            const p = P(), n = 2, list = [];
+            for (let i = 0; i < n; i++) { const s = findSpot(p.x, p.y, 3.5, 7); if (!s) continue; const o = makeEnemy(s.x, s.y, "oracle", state.wave); o.isDecoy = true; o.isBoss = false; o.awake = true; o.hp = o.maxHp = 1; o.cd = 1.5 + R(); o.ttl = 30; list.push(o); spawnParticles(s.x, s.y, "#b8a0e8", 14); }
+            // gerçek olan da yer değiştirir: hangisinin gerçek olduğu belli olmasın
+            blinkEnemy(e, p, 3.5, 7);
+            state.enemies.push(...list);
+            snd(() => { audio.playWhisper(0, 2.5, 0.09); audio.vox(0.2, 2, 0.12, 90, 60, "o"); });
+            showToast("KÂHİN ÜÇE BÖLÜNDÜ · HANGİSİ GERÇEK?", 2200);
+            const f = D().ev[W] || (D().ev[W] = {});
+            if (!f.dc) { f.dc = 1; RADIO.send("Üç tane mi oldu? Kuzgun, Koç'un notu: fotoğrafta gerçeği gösteriyor. Kamerayı kullan!", 0.6); }
+          }
+          function think(e, p, dt, d0, seesP, queued) {
+            if (e.isDecoy) {
+              e.ttl -= dt; if (e.ttl <= 0) { e._dead = true; spawnParticles(e.x, e.y, "#b8a0e8", 10); return; }
+            } else if (!e.awake) {
+              e.aware = false;
+              if ((seesP && d0 < 9) || e.hp < e.maxHp || litN() > 0) wakeUp(e);
+              return;
+            }
+            e.aware = true; e.seenT = seesP ? 3 : (e.seenT || 0) - dt;
+            if (e.stun > 0) { e.stun -= dt; return; }
+            if (e.meleeCd > 0) e.meleeCd -= dt;
+            const ph = e.isDecoy ? 2 : phaseOf(e);
+            if (!e.isDecoy && ph > (e.phase || 1)) {
+              e.phase = ph; stageShake(); snd(() => audio.vox(0, 2.6, 0.2, 60, 40, "a"));
+              if (ph === 2) { spawnDecoys(e); RADIO.send("Bir şey değişti Kuzgun. Sesler çoğaldı.", 0.4); }
+              if (ph === 3) { showToast("SON AŞAMA · KÂHİN IŞIĞI YUTUYOR", 2400); RADIO.send("Sunaklar sönüyor! Söndükçe yeniden yak Kuzgun!", 0.4); e.snuffT = 6; }
+            }
+            // süzülerek yaklaşma
+            if (d0 > 1.8) {
+              const sp = (e.isDecoy ? 1.2 : 0.95 + 0.15 * ph) * dt, nx = e.x + (p.x - e.x) / d0 * sp, ny = e.y + (p.y - e.y) / d0 * sp;
+              if (canMoveTo(nx, e.y, 0.3)) e.x = nx; if (canMoveTo(e.x, ny, 0.3)) e.y = ny;
+            }
+            if (d0 < 1.3 && !(e.meleeCd > 0)) { e.meleeCd = 1.6; damagePlayer(e.isDecoy ? 6 : 13); clawMarks && clawMarks("claw"); }
+            if (!e.isDecoy) {
+              e.blinkT -= dt;
+              if (e.blinkT <= 0 && d0 > 7) { e.blinkT = 9 + R() * 4; if (blinkEnemy(e, p, 4, 6.5)) snd(() => audio.playWhisper(0, 1.4, 0.07)); }
+              if (ph >= 2) { e.decoyT += dt; if (e.decoyT > 24 && !state.enemies.some((x) => x.isDecoy)) { e.decoyT = 0; spawnDecoys(e); } }
+              if (ph >= 3) { e.snuffT -= dt; if (e.snuffT <= 0) { e.snuffT = 18 + R() * 6; const s = st(), on = s.map((v, i) => (v ? i : -1)).filter((i) => i >= 0); if (on.length) { s[on[(R() * on.length) | 0]] = 0; showToast("KÂHİN BİR SUNAĞI SÖNDÜRDÜ", 1800); snd(() => { audio.noise(0, 1.2, 0.2, "lowpass", 500, 90, 0.05); audio.playWhisper(0, 2, 0.08); }); } } }
+            }
+            e.cd -= dt;
+            if (e.cd <= 0 && e.seenT > 0) {
+              const pick = ph === 1 ? (R() < 0.6 ? "hands" : "ring") : R() < 0.5 ? "hands" : R() < 0.6 ? "ring" : "hands2";
+              if (pick === "hands" || pick === "hands2") {
+                quake({ x: p.x, y: p.y }, 1.25, e.isDecoy ? 8 : 16, 1.15);
+                if (pick === "hands2") { const a = p.dir, q = { x: p.x + Math.cos(a) * 1.6, y: p.y + Math.sin(a) * 1.6 }; if (canMoveTo(q.x, q.y, 0.2)) quake(q, 1.2, 14, 1.4); }
+                snd(() => { audio.vox(0, 1, 0.08, 110, 70, "u"); audio.noise(0.7, 0.4, 0.15, "lowpass", 400, 90); });
+                if (!(tipT > 0)) { tipT = 30; showToast("⚠ GÖLGE ELLER · ÇEMBERDEN ÇIK", 1200); }
+              } else if (d0 < 4.5) { quake(e, 3.2, e.isDecoy ? 6 : 12, 0.95); snd(() => audio.playWhisper(0, 1.4, 0.12)); }
+              e.cd = (e.isDecoy ? 3.2 : 2.6 - ph * 0.35) + R();
+            }
+            if (tipT > 0) tipT -= dt;
+          }
+          function hurt(e, dmg) {
+            if (e.isDecoy) { e._dead = true; spawnParticles(e.x, e.y, "#d8c8ff", 18); snd(() => { audio.playWhisper(0, 1.2, 0.1); audio.noise(0, 0.5, 0.15, "highpass", 2400, 1200, 0.05); }); showToast("YALNIZCA BİR GÖLGEYDİ", 1000); return 0; }
+            if (!e.awake) wakeUp(e);
+            if (!vuln(e)) {
+              snd(() => audio.noise(0, 0.25, 0.08, "highpass", 3600, 2400, 0.02));
+              const f = D().ev[W] || (D().ev[W] = {});
+              if (!(f.immT > performance.now())) { f.immT = performance.now() + 5000; showToast(litN() ? "MERMİ İÇİNDEN GEÇİYOR · ONU SUNAĞIN IŞIĞINA ÇEK" : "MERMİ İÇİNDEN GEÇİYOR · SUNAKLARI YAK", 1600); }
+              return 0;
+            }
+            return dmg * (e.stun > 0 ? 1.6 : 1);
+          }
+          function flash(p) {
+            const list = state.enemies.filter((e) => e.isOracle && !e._fall && Math.hypot(e.x - p.x, e.y - p.y) < 11 && hasLineOfSight(p.x, p.y, e.x, e.y));
+            if (!list.length) return null;
+            let any = false;
+            for (const e of list) {
+              if (e.isDecoy) { e._dead = true; spawnParticles(e.x, e.y, "#ffffff", 16); any = true; }
+              else if (e.awake && facing(p, e) < 0.7) { e.stun = 2.6; any = true; showToast("KÂHİN FLAŞTA DONDU · ŞİMDİ VUR!", 1600); snd(() => audio.vox(0, 1.2, 0.18, 140, 60, "a")); }
+            }
+            const r = real();
+            return any && r ? [{ k: "figure", x: r.x, y: r.y }] : null;
+          }
+          function died() {
+            state.enemies.forEach((x) => { if (x.isDecoy) x._dead = true; });
+            showToast("☥ SESSİZ KÂHİN SUSTU", 3000);
+            RADIO.send("Kuzgun... düştü. Ama sismograf hâlâ atıyor. Çok aşağıda. Daha önce hiç bu kadar yakın atmamıştı.", 1.2);
+            LORE.hint("Sessiz Kâhin düştü. Maskesinin altından kum aktı; kum aşağı doğru akıyordu.");
+          }
+          function tick() {
+            const e = state.enemies.find((x) => x.isOracle && !x.isDecoy && x.awake);
+            const show = e && state.mode === "playing" && !state.bossFall;
+            bar.style.display = show ? "block" : "none"; if (!show) return;
+            bar.querySelector(".n").textContent = `SESSİZ KÂHİN${e.stun > 0 ? " · FLAŞTA DONDU" : vuln(e) ? " · BEDENİ AÇIKTA" : " · DOKUNULMAZ"}`;
+            bar.querySelector("i").style.width = Math.max(0, 100 * e.hp / e.maxHp) + "%";
+            bar.querySelector(".s").textContent = `SUNAKLAR ${litN()}/4`;
+          }
+          return { light, lit, think, hurt, flash, died, tick, litN };
+        })();
+
+        // ---------------- çizim ----------------
+        const cvs = (w, h, fn) => { const c = document.createElement("canvas"); c.width = w; c.height = h; fn(c.getContext("2d"), w, h); return c; };
+        function statueImg(mask) {
+          return cvs(128, 256, (c) => {
+            const g = c.createLinearGradient(0, 0, 128, 0); g.addColorStop(0, "#2e2a22"); g.addColorStop(0.45, "#77705f"); g.addColorStop(1, "#24211b");
+            c.fillStyle = "#1e1b16"; c.fillRect(18, 226, 92, 30); c.fillStyle = "#3a352c"; c.fillRect(22, 222, 84, 6);
+            c.fillStyle = g; c.beginPath(); c.moveTo(42, 98); c.lineTo(86, 98); c.lineTo(82, 222); c.lineTo(46, 222); c.closePath(); c.fill();
+            c.fillRect(32, 90, 64, 24); c.fillRect(36, 106, 56, 12);
+            c.fillStyle = "rgba(0,0,0,.32)"; for (let y = 124; y < 220; y += 8) c.fillRect(46, y, 36, 2);
+            c.fillStyle = g; c.beginPath(); c.moveTo(38, 94); c.lineTo(44, 42); c.quadraticCurveTo(64, 16, 84, 42); c.lineTo(90, 94); c.closePath(); c.fill();
+            c.fillStyle = "rgba(0,0,0,.28)"; for (let y = 48; y < 94; y += 7) { c.fillRect(40, y, 10, 3); c.fillRect(78, y, 10, 3); }
+            if (mask) {
+              c.fillStyle = "#3c3e36"; c.beginPath(); c.ellipse(64, 62, 14, 19, 0, 0, TAU); c.fill();
+              c.fillStyle = "#151612"; c.beginPath(); c.arc(57, 58, 5, 0, TAU); c.arc(71, 58, 5, 0, TAU); c.fill();
+              c.fillStyle = "rgba(180,190,170,.25)"; c.beginPath(); c.arc(56, 57, 2, 0, TAU); c.arc(70, 57, 2, 0, TAU); c.fill();
+              c.fillStyle = "#26271f"; c.beginPath(); c.ellipse(64, 76, 7, 8, 0, 0, TAU); c.fill(); c.fillStyle = "#4a4c40"; c.fillRect(60, 74, 8, 2); c.fillRect(60, 78, 8, 2);
+            } else {
+              c.fillStyle = "#5a5446"; c.beginPath(); c.ellipse(64, 60, 12, 17, 0, 0, TAU); c.fill();
+              c.strokeStyle = "rgba(20,16,10,.7)"; c.lineWidth = 1.5; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(54 + i * 2.4, 46 + (i % 3) * 3); c.lineTo(52 + i * 2.6, 74 - (i % 2) * 4); c.stroke(); }
+              c.fillStyle = "rgba(10,8,6,.5)"; c.fillRect(56, 52, 16, 22);
+            }
+            c.fillStyle = "rgba(255,255,255,.05)"; c.fillRect(58, 30, 9, 190);
+          });
+        }
+        const IMG = { st: statueImg(false), mk: statueImg(true) };
+        function drawObj(c, o, sx, horizon, size) {
+          const fl = horizon + size * 0.5, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 380);
+          c.save(); c.lineWidth = Math.max(1, size * 0.006);
+          if (o.t === "s_statue") {
+            const img = o.mask ? IMG.mk : IMG.st, h = size * 1.02, w = h * 0.5, sh = Math.min(0.72, Math.max(0, (dist(P(), o) - 2) * 0.07));
+            c.drawImage(img, sx - w / 2, fl - h, w, h);
+            if (sh > 0) { c.fillStyle = `rgba(4,3,2,${sh.toFixed(2)})`; c.fillRect(sx - w / 2, fl - h, w, h * 0.88); }
+            o.seenT = performance.now();
+          } else if (o.t === "s_tape") {
+            c.fillStyle = "#1c1a16"; c.fillRect(sx - size * 0.1, fl - size * 0.08, size * 0.2, size * 0.08);
+            c.fillStyle = "#c9b27a"; c.fillRect(sx - size * 0.075, fl - size * 0.07, size * 0.15, size * 0.035);
+            c.fillStyle = "#0c0a08"; c.beginPath(); c.arc(sx - size * 0.04, fl - size * 0.04, size * 0.016, 0, TAU); c.arc(sx + size * 0.04, fl - size * 0.04, size * 0.016, 0, TAU); c.fill();
+            c.globalAlpha = 0.25 + 0.35 * pulse; c.fillStyle = "#ff5a3a"; c.fillRect(sx + size * 0.07, fl - size * 0.075, size * 0.012, size * 0.012);
+          } else if (o.t === "s_stash") {
+            c.fillStyle = "#120d07"; c.beginPath(); c.ellipse(sx, fl - size * 0.06, size * 0.13, size * 0.08, 0, 0, TAU); c.fill();
+            c.fillStyle = "#5a4224"; c.fillRect(sx - size * 0.08, fl - size * 0.07, size * 0.16, size * 0.07); c.strokeStyle = "#2a1c0a"; c.strokeRect(sx - size * 0.08, fl - size * 0.07, size * 0.16, size * 0.07);
+            c.globalAlpha = 0.2 + 0.3 * pulse; c.fillStyle = "#ffe0a0"; c.fillRect(sx - size * 0.01, fl - size * 0.16, size * 0.02, size * 0.04);
+          } else if (o.t === "s_glyph") {
+            const w = size * 0.34, h = size * 0.26, y = fl - size * 0.62;
+            c.fillStyle = "#4a3e2a"; c.fillRect(sx - w / 2, y, w, h); c.strokeStyle = "#1e170c"; c.strokeRect(sx - w / 2, y, w, h);
+            const st = D().gl[mOf(W)] || { n: 0 }, G = GLYPH[mOf(W)], ids = G ? G.g[st.n] : [];
+            const n = Math.max(1, ids.length), s = Math.min(h * 0.7, (w * 0.86) / n);
+            ids.forEach((g, i) => LORE.glyph(c, g, sx - (n * s) / 2 + i * s, y + h / 2 - s / 2, s * 0.9, "#b89048"));
+            c.globalAlpha = 0.15 + 0.2 * pulse; c.fillStyle = "#ffd890"; c.fillRect(sx - w / 2, y, w, h);
+            o.seenT = performance.now();
+          } else if (o.t === "s_altar") {
+            const on = ORACLE.lit(o.i), w = size * 0.3, h = size * 0.34;
+            c.fillStyle = "#2c2620"; c.fillRect(sx - w / 2, fl - h, w, h); c.fillStyle = "#4a4034"; c.fillRect(sx - w * 0.6, fl - h - size * 0.04, w * 1.2, size * 0.05);
+            c.strokeStyle = "#141008"; c.strokeRect(sx - w / 2, fl - h, w, h);
+            LORE.glyph(c, 3, sx - size * 0.06, fl - h * 0.78, size * 0.12, on ? "#e8c46a" : "#5a4a30");
+            if (on) {
+              const fy = fl - h - size * 0.04, f = 0.1 + 0.03 * Math.sin(performance.now() / 70 + o.i);
+              const g = c.createRadialGradient(sx, fy, 1, sx, fy, size * 0.9); g.addColorStop(0, "rgba(255,170,60,.42)"); g.addColorStop(1, "rgba(255,140,40,0)");
+              c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(sx - size, fy - size, size * 2, size * 2); c.globalCompositeOperation = "source-over";
+              c.fillStyle = "#ff7a18"; c.beginPath(); c.moveTo(sx - size * 0.07, fy); c.quadraticCurveTo(sx, fy - size * (0.3 + f), sx + size * 0.07, fy); c.fill();
+              c.fillStyle = "#ffe27a"; c.beginPath(); c.moveTo(sx - size * 0.035, fy); c.quadraticCurveTo(sx, fy - size * (0.16 + f * 0.5), sx + size * 0.035, fy); c.fill();
+            } else { c.globalAlpha = 0.2 + 0.25 * pulse; c.fillStyle = "#c9b27a"; c.fillRect(sx - size * 0.01, fl - h - size * 0.12, size * 0.02, size * 0.05); }
+          } else if (o.t === "s_shade") {
+            const h = size * 0.92, w = size * 0.2, a = Math.min(0.85, o.life * 0.5) * (o.seen > 0 ? Math.max(0, 1 - o.seen * 3.5) : 1);
+            c.globalAlpha = a; c.fillStyle = "#050403";
+            c.beginPath(); c.ellipse(sx + w * 0.15, fl - h + w * 0.5, w * 0.36, w * 0.48, 0.35, 0, TAU); c.fill();
+            c.beginPath(); c.moveTo(sx - w * 0.5, fl - h + w * 1.0); c.lineTo(sx + w * 0.5, fl - h + w * 1.0); c.lineTo(sx + w * 0.34, fl); c.lineTo(sx - w * 0.34, fl); c.closePath(); c.fill();
+            if (o.seen === 0 && facing(P(), o) < 0.45) o.seen = 0.001;
+          } else if (o.t === "s_wake") {
+            c.globalAlpha = 0.55; c.strokeStyle = "rgba(160,200,200,.8)"; c.lineWidth = Math.max(1, size * 0.01);
+            const t = performance.now() / 300;
+            for (let i = 0; i < 3; i++) { const r = size * (0.12 + ((t + i) % 3) * 0.12); c.beginPath(); c.ellipse(sx, fl - size * 0.02, r, r * 0.2, 0, 0, TAU); c.stroke(); }
+          }
+          c.restore();
+        }
+        const _c = LORE.collect, _d = LORE.draw;
+        LORE.collect = function (list) { _c(list); if (W !== state.wave) return; const p = P(); for (const o of objs) list.push({ kind: "lore", x: o.x, y: o.y, dist: Math.hypot(o.x - p.x, o.y - p.y), ref: o }); };
+        LORE.draw = function (c, o, sx, horizon, size) { if (o.t && o.t.startsWith("s_")) return drawObj(c, o, sx, horizon, size); return _d(c, o, sx, horizon, size); };
+        const _pre = ZONE.pre;
+        ZONE.pre = function (c, w, h, horizon) { _pre.call(ZONE, c, w, h, horizon); try { waterPre(c, w, h, horizon); } catch (_) {} };
+        // TALE'nin karşılaşmaları kurulduktan sonra: Kâhin salonun ortasında uyur
+        const _pop = TALE.populate;
+        TALE.populate = function (w) {
+          _pop(w);
+          if (mOf(w) === 9) { const e = state.enemies.find((x) => x.isOracle); if (e) { e.x = 12.5; e.y = 9.5; } }
+        };
+        const _lm = loadMap;
+        loadMap = function (n) { _lm(n); setup(n); };
+
+        // ---------------- kare başı ----------------
+        function tick(dt) {
+          const p = P();
+          if (camCd > 0) camCd -= dt; if (chipT > 0) chipT -= dt;
+          if (mirrorOn && (mirrorT -= dt) <= 0) { mirrorOn = false; document.body.classList.remove("sir-mirror"); }
+          ORACLE.tick();
+          const ok = state.mode === "playing" && !state.bossFall && W === state.wave;
+          const k5 = !!state.keys.Digit5, e5 = k5 && !prev5; prev5 = k5;
+          const v = !!state.keys.KeyV, vEdge = v && !prevV; prevV = v;
+          if (!ok) { if (prompt.style.display !== "none") prompt.style.display = "none"; chipText(); return; }
+          if (e5) shoot();
+          const m = mOf(W), d = D();
+          if (!d.ev.tip && (tick._tip = (tick._tip === undefined ? 30 : tick._tip) - dt) <= 0) {
+            d.ev.tip = 1; chipT = 7;
+            showToast("📷 [5] KOÇ'UN KAMERASI · GÖZÜN GÖRMEDİĞİNİ FİLM GÖRÜR", 3400);
+            RADIO.send("Kuzgun, Koç'un kamerası çantanda. Arıkan'ın ekibi fotoğraflarda gözle görmedikleri şeyler bulmuş. Flaşı dikkatli kullan; filmin az ve ışık uyuyanları rahatsız ediyor.", 1.5);
+            LORE.hint("Kamera [5]: flaşlı fotoğraf gözle görülmeyen izleri gösterir. Bazı izler gizli zulalara çıkar. Film sınırlıdır.");
+          }
+          // kamera sezgisi
+          senseT = 0;
+          for (const mk of marks) if (!d.ph[mk.key] && sees(mk, 5, 0.6)) { senseT = 1; break; }
+          if (senseT && (tick._s = (tick._s || 0) - dt) <= 0) { tick._s = 1.3; snd(() => audio.tone(0, 0.05, 0.03, "square", 2400, 2380)); }
+          chipText();
+          // yazıt görünürlüğü
+          for (const o of objs) if (o.t === "s_glyph") { const vis = sees(o, 12, (state.currentFov || 1.05) * 0.55); if (vis) { if (o.unseenSince && performance.now() - o.unseenSince > 2500) o.away = true; o.unseenSince = 0; } else if (!o.unseenSince) o.unseenSince = performance.now(); }
+          // gölge
+          if (shade) { shade.life -= dt; if (shade.seen > 0) shade.seen += dt; if (shade.life <= 0 || shade.seen > 0.3) { if (shade.seen > 0) { snd(() => { audio.playWhisper(0, 1, 0.06); }); const f = d.ev[W] || (d.ev[W] = {}); f.sh2 = (f.sh2 || 0) + 1; if (f.sh2 === 1 && m >= 6) RADIO.send("Arkanda bir şey mi vardı? Kuzgun, termal bir an iki kişi gösterdi.", 1); } objs = objs.filter((o) => o !== shade); shade = null; } }
+          const calm = !state.enemies.some((e) => e.aware || e.isBoss) && !state.sand;
+          if ((shadeT -= dt) <= 0) { shadeT = (m >= 6 ? 80 : 260) + R() * 90; if (calm && !shade) spawnShade(); }
+          if ((distT -= dt) <= 0) { distT = 210 + R() * 150; if (calm && (!window.__DIR || window.__DIR.canSmall("sir"))) { if (distortion() && window.__DIR) window.__DIR.did("sir"); } }
+          if (m === 6) statueTick(dt);
+          if (state.mapInfo && state.mapInfo.water) waterTick(dt);
+          if (m === 8) shiftTick(dt);
+          // etkileşim (öbür istemler açıkken susar)
+          const busy = ["tale-prompt", "lore-prompt"].some((id) => { const el = document.getElementById(id); return el && el.style.display === "block"; });
+          near = busy || LORE.isOpen() ? null : findNear();
+          if (vEdge && near) act();
+          const lab = near ? label(near) : "";
+          if (prompt.dataset.t !== lab) { prompt.dataset.t = lab; prompt.textContent = lab; prompt.style.display = lab ? "block" : "none"; }
+        }
+        window.__KESIF = { D, marks: () => marks, objs: () => objs, statues: () => statues, shoot, distortion, spawnShade, playTape, readGlyph, ORACLE, shiftV: () => shiftV, set: (k, v) => { if (k === "distT") distT = v; if (k === "shadeT") shadeT = v; if (k === "shiftCd") shiftCd = v; } };
+        return { tick, addFilm, think: (...a) => ORACLE.think(...a), hurt: (e, d) => ORACLE.hurt(e, d), died: () => ORACLE.died() };
       })();
 
       // ================= CO-OP (İNTERNET, 4 KİŞİYE KADAR) =================
@@ -12703,7 +13682,7 @@ window.HERO3D = (function () {
           for (const [a, b] of SPAWN.slice(C.me).concat(SPAWN)) if (canMoveTo(s.x + a, s.y + b, p.radius)) { p.x = s.x + a; p.y = s.y + b; break; }   // her misafir farklı yerde doğar
           if (p.down) { p.down = false; p.hp = Math.max(p.hp, 50); }
           for (const m of mates.values()) { m.d = false; m.revAt = now(); }
-          if (!quiet) { _toast(`BÖLÜM ${w} · ${state.mapInfo.name}`, 2300); storyNote(w); X.wave(w); fade(); if (w === 7 && !C.endShown) { C.endShown = true; setTimeout(showEnding, 1500); } }
+          if (!quiet) { _toast(`${hallLabel(w)} · ${state.mapInfo.name}`, 2300); storyNote(w); X.wave(w); fade(); if (w === 7 && !C.ch1Shown) { C.ch1Shown = true; setTimeout(() => chapterOneEnd(true), 1500); } if (w === 11 && !C.endShown) { C.endShown = true; setTimeout(showEnding, 1500); } }
           updateHUD();
         }
         function syncData() {
