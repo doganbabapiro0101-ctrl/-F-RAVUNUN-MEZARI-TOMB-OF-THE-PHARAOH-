@@ -6327,7 +6327,7 @@ window.HERO3D = (function () {
           return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
         };
       }
-      function buildWallTex(type, variant) {
+      function buildWallTex(type, variant, deco) {
         // Gerçekçi kireçtaşı duvar: düzensiz bloklar, aşınmış kenarlar, oyma (kabartma ışığıyla), solmuş ve dökülen boya
         const S = 128, N = WALL_N, K = N / S, t = document.createElement("canvas");
         t.width = t.height = N;
@@ -6336,12 +6336,12 @@ window.HERO3D = (function () {
         const pc = layer(), kc = layer();   // boya katmanı, oyma maskesi
         let seed = type * 7919 + 13 + variant * 104729;
         const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-        const base = [[174, 160, 134], [172, 160, 138], [180, 162, 128]][type - 1];
+        const base = deco ? [198, 160, 112] : [[174, 160, 134], [172, 160, 138], [180, 162, 128]][type - 1];
 
         // ---- taş düzeni (yatayda kesintisiz tekrar eder) ----
         const rows = [];
         {
-          const n = type === 1 ? 5 + (variant % 2) : 4, hs = []; let sum = 0;
+          const n = deco ? 3 : type === 1 ? 5 + (variant % 2) : 4, hs = []; let sum = 0;
           for (let r = 0; r < n; r++) { const h = type === 1 ? 0.7 + rnd() * 0.6 : 0.9 + rnd() * 0.2; hs.push(h); sum += h; }
           let y = 0;
           for (let r = 0; r < n; r++) {
@@ -6363,7 +6363,8 @@ window.HERO3D = (function () {
           if (paint) { pc.save(); pc.translate(x, y); pc.scale(sc / 2, sc / 2); pc.strokeStyle = paint; pc.lineWidth = 2.6 / sc; pc.stroke(d); pc.restore(); }
         };
         const gOff = variant * 2;
-        if (type === 1) {
+        if (deco) deco(kc, pc, rnd, S);
+        else if (type === 1) {
           kc.fillStyle = "rgba(255,255,255,.16)"; kc.fillRect(46, 0, 36, S);   // hafif çökük yazıt şeridi
           kc.strokeStyle = "rgba(255,255,255,.3)"; kc.lineWidth = 0.9; kc.strokeRect(46.5, -1, 35, S + 2);
           for (let i = 0; i < 6; i++) carve(i + gOff, 64, 11 + i * 21.2, 3.5, i % 2 ? "rgba(120,48,26,.55)" : "rgba(40,62,96,.45)");
@@ -6381,7 +6382,7 @@ window.HERO3D = (function () {
           pc.save(); pc.translate(64, 62); pc.scale(4.4, 4.4); pc.strokeStyle = "#1c3a66"; pc.lineWidth = 0.6; pc.stroke(P2D(glyphs[(1 + variant) % 6])); pc.restore();
         }
         // kan sızıntısı (korku dokusu): kurumuş, koyu
-        if (type !== 3) for (let k = 0; k < 1 + (variant === 1 ? 1 : 0); k++) {
+        if (type !== 3 && !deco) for (let k = 0; k < 1 + (variant === 1 ? 1 : 0); k++) {
           const x = 14 + rnd() * 100, len = 30 + rnd() * 50, gg = pc.createLinearGradient(0, 0, 0, len);
           gg.addColorStop(0, "rgba(78,10,6,.75)"); gg.addColorStop(1, "rgba(60,8,4,0)");
           pc.fillStyle = gg; pc.fillRect(x, 0, 1.6, len); pc.beginPath(); pc.arc(x + 0.8, len * 0.85, 1.3, 0, 6.3); pc.fill();
@@ -6395,7 +6396,7 @@ window.HERO3D = (function () {
         // ---- piksel geçişi 1: yükseklik ve renk ----
         const img = c.createImageData(N, N), px = img.data, H = new Float32Array(N * N);
         const nA = wallNoise(type * 31 + variant * 977 + 7), nB = wallNoise(type * 57 + variant * 131 + 3), nC = wallNoise(type * 13 + variant * 389 + 11);
-        const jointD = type === 2 ? 0.42 : 0;   // sıvalı duvarda derzler sığ
+        const jointD = deco ? 0.55 : type === 2 ? 0.42 : 0;   // sıvalı duvarda derzler sığ
         const mortar = [150, 136, 112];
         for (let Y = 0; Y < N; Y++) {
           const ly = Y / K, row = rows[rowOf[Y]], by = ly - row.y, nb = row.b.length;
@@ -6498,11 +6499,457 @@ window.HERO3D = (function () {
         const step = () => { const j = todo.shift(); if (!j) return; try { WALLTEX[j[0]][j[1]] = buildWallTex(j[0] + 1, j[1]); } catch (err) { console.warn("duvar dokusu:", err); } setTimeout(step, 120); };
         setTimeout(step, 1500);
       })();
-      function wallTexFor(type, mapX, mapY, lineHeight) {
+      // ===== DUVAR RESİMLERİ VE HİYEROGLİF DUVARLARI (özgün, elle çizilen; boya yaşlandırılır) =====
+      // Hiyeroglif işaretleri: -5..5 kutusunda; "f" dolu, "s" çizgi
+      const HG = [
+        ["f", "M-4 4 L-1 0 Q-1 -3 1 -4 Q3 -4 3 -2 L4.5 -1.5 L3 -1 Q3 1 1 2 L2 4 L1 4 L0 2.5 L-2 4 Z"],   // akbaba
+        ["f", "M-2.5 4 L-2.5 -1 Q-2.5 -4 0 -4 Q2.5 -4 2.5 -1 L2.5 2 L4 4 Z"],   // baykuş
+        ["s", "M0 4 L0 -4 M0 -4 Q2.5 -1 0 1"],   // kamış
+        ["s", "M-5 0 l1.25 -1 l1.25 1 l1.25 -1 l1.25 1 l1.25 -1 l1.25 1 l1.25 -1 l1.25 1"],   // su
+        ["f", "M-4 0 Q0 -2.4 4 0 Q0 2.4 -4 0 Z"],   // ağız
+        ["f", "M-3 3 Q-3 -2 0 -2 Q3 -2 3 3 Z"],   // ekmek
+        ["f", "M-5 1 L2 1 Q4 1 4.5 0 L5 -1 L2 -1 L2 -1.6 L-5 -1 Z"],   // el
+        ["s", "M-5 1 L3 1 L4 -1 M3 1 L4.5 2"],   // kol
+        ["s", "M0 -4 L0 3 L3 4 L-1 4"],   // ayak
+        ["s", "M-5 3 Q-2 1 0 3 Q2 4.5 4 2 L4.5 1 L3 1.5 M3 1 L3.5 -0.5"],   // boynuzlu engerek
+        ["s", "M-3 4 L3 4 M2 4 Q2 0 -1 0 Q-3 0 -2 -3 Q-1 -4.5 1 -4"],   // kobra
+        ["f", "M-5 4 L-4 0 Q-4 -2 -1 -2 L2 -2 Q3 -4 4.5 -3 L5 -1 L4 0 L4 4 L3 4 L3 1 L-2 1 L-3 4 Z"],   // aslan
+        ["f", "M-2 4 L-1 2 Q-3 1 -2 -1 Q-1 -3 1 -3 Q2.5 -3 3 -2 L4 -1.6 L3 -1.2 Q3 1 1 2 L2 4 Z"],   // bıldırcın
+        ["f", "M-4 0 L4 0 Q4 3 0 3 Q-4 3 -4 0 Z M3 0 Q5 -2 3.4 -2.4 L3 -1"],   // sepet
+        ["s", "M-3 3 L-3 -3 L3 -3 L3 3 L1 3"],   // ev
+        ["s", "M0 -3.6 a3.6 3.6 0 1 0 .01 0 Z M0 -0.6 a0.6 0.6 0 1 0 .01 0"],   // güneş
+        ["s", "M0 0 C-3 -1 -2.4 -4.6 0 -4.6 C2.4 -4.6 3 -1 0 0 Z M0 0 V4.6 M-3 0.8 H3"],   // ankh
+        ["s", "M0 4.5 L0 -3 M-2.5 -3 H2.5 M-2.5 -1.5 H2.5 M-2.5 0 H2.5 M-2 2 H2"],   // djed
+        ["s", "M-1 4.5 L-1 2 L0 2 L0 -3 L2 -4.5 L1 -2.5"],   // vas asası
+        ["s", "M-4.4 0 Q0 -3 4.4 0 Q0 2.4 -4.4 0 Z M-1 1.2 L-2 4 M1 1.2 Q2 4 4 3.6"],   // göz
+        ["f", "M0 4.5 Q-1 -1 0.5 -4.5 Q2 -2 1 4.5 Z"],   // tüy
+        ["s", "M0 0 m-3 0 a3 3 0 1 0 6 0 a2 2 0 1 0 -4 0"],   // ip sarmalı
+        ["f", "M-4.5 3 Q-3 -1 -1.5 3 Q0 -2.5 1.5 3 Q3 -1 4.5 3 Z"],   // tepeler
+        ["s", "M0 -4 L0 4 M-4 0 L4 0 M-3 -3 L3 3 M3 -3 L-3 3"],   // yıldız
+        ["f", "M-1 -4.2 a1.3 1.3 0 1 0 .1 0 Z M-2.2 -2 L1 -2 L1 1 L3 1 L3 4 L-2.2 4 Z"],   // oturan adam
+        ["s", "M-1 4.5 L-1 -4.5 L2 -3.2 L1 -1.6 L-1 -1"],   // bayrak (tanrı)
+        ["f", "M-3 1 Q-3 -1.6 0 -1.6 Q3 -1.6 3 1 Q0 2.6 -3 1 Z M-1 -1.6 Q-3 -5 -0.4 -4.6 Z M1 -1.6 Q3 -5 0.4 -4.6 Z"],   // arı
+        ["s", "M0 4.5 L0 -1 M0 -1 L-2 -4.5 M0 -1 L2 -4.5 M-1.5 4.5 H1.5"],   // saz
+        ["f", "M-3 4 L-3 -2.5 L-1 -2.5 L-1 1 L3 1 L3 4 Z"],   // taht
+        ["s", "M0 4.5 L0 0 M0 0 Q-3 -1 -2.5 -4 Q-1 -2 0 -4.5 Q1 -2 2.5 -4 Q3 -1 0 0"],   // nilüfer
+        ["f", "M-4 2 Q-4 -1 -1 -1 L3 -1 Q4.5 -1 4.5 0.5 L4.5 2 Z M-3 2 L-3 4 M3 2 L3 4"],   // sandık
+        ["s", "M-4.5 -2 H4.5 M-4.5 2 H4.5 M-3 -2 V2 M0 -2 V2 M3 -2 V2"]   // çit
+      ];
+      function hglyph(c, i, x, y, sz, mode, col) {   // mode: "carve" beyaz maske, "paint" renk
+        const g = HG[i % HG.length], p = P2D(g[1]);
+        c.save(); c.translate(x, y); c.scale(sz / 10, sz / 10);
+        c.lineCap = "round"; c.lineJoin = "round";
+        if (g[0] === "f") { c.fillStyle = col; c.fill(p); }
+        c.strokeStyle = col; c.lineWidth = g[0] === "f" ? 0.5 : 1.25; c.stroke(p);
+        c.restore();
+      }
+      // Hiyeroglif duvarı süslemesi (buildWallTex içine verilir): sıralar, sütunlar ya da kartuşlu
+      function hieroDeco(v) {
+        return (kc, pc, rnd, S) => {
+          const lineCol = "rgba(255,255,255,.5)";
+          const paint = v === 2;
+          const cols = ["rgba(30,56,110,.75)", "rgba(140,40,24,.7)", "rgba(40,96,70,.7)"];
+          if (v === 1) {   // dikey sütunlar
+            const cw = 16;
+            for (let x = 0; x <= S; x += cw) { kc.fillStyle = lineCol; kc.fillRect(x - 0.4, 0, 0.8, S); }
+            for (let x = 0; x < S; x += cw) {
+              let y = 4;
+              while (y < S - 10) { const sz = 9 + rnd() * 3, gi = (rnd() * HG.length) | 0; hglyph(kc, gi, x + cw / 2, y + sz / 2, sz, "carve", "#fff"); y += sz + 2 + rnd() * 2; }
+            }
+            return;
+          }
+          const rh = 16;
+          for (let y = 0; y <= S; y += rh) { kc.fillStyle = lineCol; kc.fillRect(0, y - 0.4, S, 0.8); }
+          for (let r = 0; r < S / rh; r++) {
+            const y0 = r * rh, cy = y0 + rh / 2;
+            if (v === 2 && r === 3) {   // kartuş satırı
+              kc.strokeStyle = "#fff"; kc.lineWidth = 1.1; kc.beginPath(); kc.roundRect ? kc.roundRect(30, y0 + 2, 68, rh - 4, 6) : kc.rect(30, y0 + 2, 68, rh - 4); kc.stroke(); kc.fillStyle = "#fff"; kc.fillRect(97, y0 + 2, 1.6, rh - 4);
+              pc.fillStyle = "rgba(200,160,60,.55)"; pc.fillRect(31, y0 + 3, 66, rh - 6);
+              for (let k = 0; k < 5; k++) { const gi = (rnd() * HG.length) | 0; hglyph(kc, gi, 40 + k * 12, cy, 10, "carve", "#fff"); hglyph(pc, gi, 40 + k * 12, cy, 10, "paint", cols[0]); }
+              for (const x of [12, 112]) { const gi = (rnd() * HG.length) | 0; hglyph(kc, gi, x, cy, 11, "carve", "#fff"); }
+              continue;
+            }
+            let x = 0;
+            while (x < S) {
+              let w = 11 + rnd() * 5; if (S - (x + w) < 10) w = S - x;
+              const gi = (rnd() * HG.length) | 0, cx = x + w / 2;
+              if (rnd() < 0.22) {   // küçük iki işaret üst üste
+                const g2 = (rnd() * HG.length) | 0;
+                hglyph(kc, gi, cx, y0 + 4.5, 6.5, "carve", "#fff"); hglyph(kc, g2, cx, y0 + 11.5, 6.5, "carve", "#fff");
+                if (paint) { hglyph(pc, gi, cx, y0 + 4.5, 6.5, "paint", cols[gi % 3]); hglyph(pc, g2, cx, y0 + 11.5, 6.5, "paint", cols[g2 % 3]); }
+              } else {
+                const sz = Math.min(w - 1, 11.5);
+                hglyph(kc, gi, cx, cy, sz, "carve", "#fff");
+                if (paint) hglyph(pc, gi, cx, cy, sz, "paint", cols[gi % 3]);
+              }
+              x += w;
+            }
+          }
+        };
+      }
+
+      // ---- Duvar resmi sahneleri: 4 duvar karesine (4 x 128 birim) yayılan tek resim ----
+      const MURAL = (() => {
+        const OL = "rgba(38,20,10,.85)";
+        let c = null;
+        const F = (d, col, lw = 0.45) => { const p = P2D(d); c.fillStyle = col; c.fill(p); if (lw) { c.strokeStyle = OL; c.lineWidth = lw; c.stroke(p); } };
+        const L = (d, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.stroke(P2D(d)); };
+        const C = (x, y, r, col, lw = 0.4) => { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fillStyle = col; c.fill(); if (lw) { c.strokeStyle = OL; c.lineWidth = lw; c.stroke(); } };
+        const SK = { m: "#9a4a2c", f: "#d9a44e", g: "#3f7a52" }, LIN = "#ece4cc", BLU = "#2f5d9a", RED = "#a83224", GRN = "#3f7a52", GLD = "#d8a53a", BLK = "#16120e";
+        const stripes = (x0, y0, x1, y1, n, a, b) => { for (let k = 0; k < n; k++) { const t0 = k / n, t1 = (k + 1) / n; F(`M${x0} ${y0 + (y1 - y0) * t0} H${x1} V${y0 + (y1 - y0) * t1} H${x0} Z`, k % 2 ? a : b, 0); } };
+        // İnsan / tanrı figürü: sağa bakar (dir=-1 sola). Ayak y=0, baş üstü y=-48
+        function person(x, fy, h, dir, o) {
+          c.save(); c.translate(x, fy); c.scale((dir * h) / 48, h / 48); c.lineJoin = c.lineCap = "round";
+          const sk = o.skin || (o.fem ? SK.f : SK.m);
+          let up = 0;
+          // arka kol
+          if (o.pose === "raise") L("M-5 -35 L4 -40 L9.5 -46.5", sk, 2.2);
+          else if (o.pose !== "sit2") F("M-6.8 -36.5 L-4.6 -36 L-6.2 -22 L-8.2 -22.4 Z", sk);
+          // bacaklar / oturuş
+          if (o.kneel) { up = 12; F("M-6 0 L-6 -9 Q-6 -13 -2 -13 L4 -13 L6 -3 L8.5 0 Z", o.fem ? "rgba(238,230,208,.95)" : sk); }
+          else if (o.sit) {
+            up = 9;
+            F("M-9 0 L-9 -17 L-5.5 -17 L-5.5 -14.5 L4.5 -14.5 L4.5 0 L2.5 0 L2.5 -12 L-7 -12 L-7 0 Z", o.throne ? "#c8962e" : "#6b3a1c");
+            if (o.throne) stripes(-9, -10, -7, 0, 4, BLU, RED);
+            F("M-5 -16 L6 -16 L6 -13 L-5 -13 Z", sk); F("M4.2 -15.4 L7 -15.4 L7.6 -1.4 L10.4 0 L4.8 0 L4.8 -1.6 Z", sk);
+            if (o.fem || o.mummy) F("M-5.4 -16.6 L7.4 -16.6 L8 -1.6 L4.4 -1.6 L4.4 -12.6 L-5.4 -12.6 Z", o.mummy ? LIN : "rgba(238,230,208,.9)");
+          } else {
+            F("M-2.5 -24 L0.5 -24 L-4.5 -1.5 L-2 0 L-8.5 0 L-7.5 -1.5 Z", sk);
+            F("M-0.5 -24 L2.5 -24 L6.5 -1.5 L9.5 0 L3.5 0 L4 -1.5 Z", sk);
+          }
+          c.translate(0, up);
+          // gövde
+          if (o.fem) { F("M-5.2 -37 L5.2 -37 L3.8 -25 L-3.8 -25 Z", sk); F("M4 -34.5 Q6.6 -33 4.3 -31.4 Z", sk, 0.3); }
+          else F("M-6.6 -37 L6.6 -37 L4.6 -26 L-4.6 -26 Z", o.mummy ? LIN : sk);
+          // giysi
+          if (!o.kneel && !o.sit) {
+            if (o.fem) F("M-4.2 -33 L4.6 -33 L4.8 -24 L5.6 -1.5 L-4.8 -1.5 L-4 -24 Z", o.dress || "rgba(238,230,208,.82)");
+            else {
+              F("M-4.6 -26.5 L4.6 -26.5 L6.4 -12.5 L-5.2 -12.5 Z", LIN); L("M1 -26 L5.6 -13.5", "rgba(150,140,120,.8)", 0.4);
+              F("M-4.8 -27.4 L4.8 -27.4 L4.7 -25.8 L-4.7 -25.8 Z", o.belt || GLD, 0.3);
+              if (o.apron) { F("M-1.4 -26 L1.6 -26 L2.2 -14 L-1.6 -14 Z", GLD, 0.3); stripes(-1.4, -24, 1.6, -15, 5, BLU, GLD); }
+            }
+          } else if (o.sit && !o.fem && !o.mummy) F("M-5 -17 L6.6 -17 L7 -12.6 L-5 -12.6 Z", LIN);
+          // gerdanlık
+          F("M-6.6 -37.2 Q0 -30.6 6.6 -37.2 L5 -37.2 Q0 -33.2 -5 -37.2 Z", o.collar || BLU, 0.3);
+          L("M-6 -36.5 Q0 -31.3 6 -36.5", GLD, 0.6);
+          // boyun ve baş
+          F("M-1.6 -40.6 L1.8 -40.6 L1.8 -37 L-1.6 -37 Z", sk, 0);
+          const hd = o.head || "h";
+          if (hd === "h") {
+            if (o.fem) F("M-4.4 -46 Q-3.6 -50.4 1.4 -50 Q4.8 -49.4 4.6 -46.6 L2.2 -46.8 L1.4 -43.6 L1.6 -38 L3 -33 L-4.6 -33 Z", BLK);
+            F("M-2.4 -44 Q-2.4 -48.8 1 -48.6 Q4.4 -48.2 4.4 -45.4 L5.6 -43.4 L4.4 -42.9 L4.6 -41.8 L3.6 -41.4 Q2.6 -39.9 0.4 -40 L-1.8 -40.6 Z", sk);
+            if (!o.fem && !o.crown) F("M-3.6 -46 Q-3 -50 1.4 -49.6 Q4.6 -49 4.4 -46.6 L2.2 -46.8 L1.6 -44 Q1 -41.4 -0.6 -40.6 L-3.6 -40.4 Z", BLK);
+            if (o.fem) L("M-4 -47.4 Q0 -49.8 4.4 -47.6", GRN, 0.8);
+            F("M1.5 -45.3 Q2.6 -46.2 3.7 -45.3 Q2.6 -44.6 1.5 -45.3 Z", "#f2ead6", 0.25); C(2.7, -45.35, 0.4, BLK, 0); L("M3.7 -45.3 L5 -45.7", BLK, 0.35);
+            if (o.beard) F("M3 -40.8 L4.4 -40.8 L4.2 -37.6 L3.2 -37.6 Z", BLK, 0.2);
+          } else {
+            F("M-4.4 -47 L1 -47 L1.2 -37 L-4.6 -37 Z", BLU); stripes(-4.4, -46, 1.1, -37.5, 6, BLU, GLD);
+            if (hd === "jackal") { F("M-3.6 -41 L-3.4 -46.4 L-2.4 -54.5 L-0.8 -48 L0.6 -54.5 L1.6 -47.6 Q3.6 -46.8 8.6 -45 L8.8 -43.6 L3 -42.6 L1.4 -40.6 Z", BLK); C(2.6, -45.6, 0.5, GLD, 0); }
+            else if (hd === "falcon") { F("M-3.6 -41 Q-4.6 -48.6 0.6 -49.6 Q4.6 -49.8 5.6 -46.6 Q7 -45.4 6.8 -43.8 L5.4 -44.3 Q4.6 -42.2 1.8 -41 Z", "#8a6430"); F("M5.6 -46.6 Q7 -45.4 6.8 -43.8 L5.4 -44.3 Z", BLK, 0.2); L("M2.2 -45 L2.4 -42.2", BLK, 0.7); C(2.6, -46, 0.55, "#f2ead6", 0.2); C(2.7, -46, 0.3, BLK, 0); }
+            else if (hd === "ibis") { F("M-3.4 -41 Q-4 -48 0.6 -48.4 Q3.6 -48.2 3.8 -45.6 L1.8 -41 Z", BLK); L("M3.4 -46 Q9 -45.2 12.4 -38.6", BLK, 1.1); C(1.6, -46, 0.45, GLD, 0); }
+          }
+          // taç / başlık
+          if (o.crown === "white") F("M-3 -47 Q-3.6 -55 -1 -58.4 Q0 -61 1.2 -58.4 Q3.8 -55 3.6 -47 Z", "#efe9da");
+          if (o.crown === "atef") { F("M-3 -47 Q-3.6 -55 -1 -58.4 Q0 -61 1.2 -58.4 Q3.8 -55 3.6 -47 Z", "#efe9da"); F("M-5.4 -48 Q-6 -55 -4.4 -59 L-3.2 -49 Z", "#efe9da"); F("M6 -48 Q6.8 -55 5.2 -59 L4.2 -49 Z", "#efe9da"); }
+          if (o.crown === "blue") { F("M-3.4 -46 Q-3.8 -55 1 -55.6 Q5.2 -54.2 4.6 -46 Z", BLU); for (let k = 0; k < 6; k++) C(-1.6 + (k % 3) * 2, -52 + ((k / 3) | 0) * 2.6, 0.35, GLD, 0); }
+          if (o.disk) { C(0.6, -54.6, 4.2, "#c8361e"); L("M3.4 -51.6 Q5.6 -50.4 4.8 -48.6", GLD, 0.8); }
+          if (o.feather) F("M-1.6 -48 Q-2.6 -56.4 -0.6 -60.4 Q0.8 -55.4 0.2 -48 Z", "#efe9da");
+          // ön kol ve taşınan şey
+          const pose = o.pose || "walk";
+          if (pose === "walk") F("M4.6 -36 L6.8 -36.5 L8.4 -22.4 L6.4 -22 Z", sk);
+          else if (pose === "offer") {
+            L("M5.4 -35.6 L9 -30 L14 -32.4", sk, 2.3);
+            if (o.carry === "lotus") { L("M14.6 -33 L17 -41", GRN, 0.7); F("M17 -41 Q14.6 -44 15.6 -46.4 Q16.8 -44.4 17.2 -46.8 Q17.8 -44.4 19 -46.4 Q19.6 -43.6 17 -41 Z", "#e8e0c8", 0.35); }
+            else if (o.carry === "jar") F("M13 -33 Q12 -37 13.6 -38.6 L16.4 -38.6 Q18 -37 17 -33 Q16 -31.4 14 -31.4 Z", RED);
+            else if (o.carry === "ankh") L("M15 -36 C12.6 -37 13 -40.4 15 -40.4 C17 -40.4 17.4 -37 15 -36 Z M15 -36 V-30.6 M12.8 -35.4 H17.2", GLD, 0.9);
+            else F("M12.6 -33.6 Q12.6 -37.6 15.6 -37.6 Q18.6 -37.6 18.6 -33.6 Z", "#c88a3a");
+          } else if (pose === "staff") {
+            L("M5.4 -35.6 L8 -29 L11.4 -31.2", sk, 2.3);
+            if (o.was) { L("M12 -50 L12 0", GLD, 0.9); L("M12 -50 L14.6 -52 L13.6 -49", GLD, 0.9); L("M12 0 L10.8 1.6 M12 0 L13.2 1.6", GLD, 0.7); }
+            else L("M12 -46 L12 0", "#5a3a1c", 1);
+          } else if (pose === "raise") L("M5.4 -35.6 L10 -40.4 L13.6 -46.6", sk, 2.3);
+          else if (pose === "head") { L("M5 -35.6 L7.4 -44 L5.6 -49.4", sk, 2.2); F("M-5.4 -49.6 L6.4 -49.6 Q6 -54.4 0.5 -54.4 Q-5 -54.4 -5.4 -49.6 Z", "#b07a34"); stripes(-5, -53.6, 6, -50, 3, "#8a5a24", "#b07a34"); }
+          else if (pose === "crook") { L("M-1 -33.6 L2.6 -45.6 Q3.4 -48 1.6 -48.4", GLD, 1.0); L("M2.6 -33.6 L-1.6 -44.6 M-1.6 -44.6 L-3.2 -40.6 M-1.6 -44.6 L-2.4 -40.2", "#2f5d9a", 0.9); F("M-1.6 -35.4 L4.6 -35.4 L4.6 -31.6 L-1.6 -31.6 Z", o.mummy ? LIN : sk, 0.3); }
+          else if (pose === "write") { L("M5.4 -35.6 L9 -31 L13 -33.4", sk, 2.2); F("M10.6 -30.6 L17.4 -30.6 L17 -28.4 L11 -28.4 Z", "#e8dcb8", 0.3); L("M13.4 -33.4 L15 -36.6", BLK, 0.5); }
+          c.restore();
+        }
+        function cow(x, fy, s, dir, spots) {
+          c.save(); c.translate(x, fy); c.scale(dir * s, s);
+          for (const lx of [-10, -7, 6, 9]) F(`M${lx} -8 L${lx + 1.7} -8 L${lx + 1.6} 0 L${lx} 0 Z`, "#e9e2d0", 0.35);
+          L("M-12 -15 Q-14.4 -10 -13 -4.4", "#e9e2d0", 0.8);
+          const body = "M-12 -15 Q-12 -17.6 -9 -17.6 L7 -17.6 Q10 -17.6 11 -14 L11 -8 Q10 -6.6 7 -6.6 L-9 -6.6 Q-12 -6.6 -12 -9 Z";
+          F(body, "#eee6d2");
+          c.save(); c.clip(P2D(body)); for (const [a, b, r] of spots) { c.beginPath(); c.ellipse(a, b, r, r * 0.7, 0.4, 0, 6.3); c.fillStyle = "#8a4a24"; c.fill(); } c.restore();
+          c.strokeStyle = OL; c.lineWidth = 0.45; c.stroke(P2D(body));
+          F("M9 -16.4 L14 -19 L18.4 -17 L18.8 -13.8 L16 -12.8 L12 -12 Z", "#eee6d2");
+          C(15.6, -16.4, 0.45, BLK, 0);
+          L("M14 -19 Q11.6 -24.4 14.6 -25.6 M15.4 -19 Q18.4 -24 20.8 -22.2", "#3a2a1a", 0.8);
+          c.restore();
+        }
+        function bird(x, fy, s, dir, kind) {
+          c.save(); c.translate(x, fy); c.scale(dir * s, s);
+          if (kind === "ibis") {
+            L("M-1 -6 L-2 0 M1 -6 L1.6 0", BLK, 0.5);
+            F("M-5 -9 Q-5 -12.4 0 -12.4 Q4 -12.4 4 -9.6 Q2 -6 -2 -6.4 Q-4.4 -6.8 -5 -9 Z", "#ece4cc");
+            F("M-5 -9 L-7 -7 L-4.4 -7.6 Z", BLK, 0.3);
+            L("M3.4 -11 Q4.4 -15 5.6 -16.4", BLK, 0.9); L("M5.6 -16.4 Q9 -15.6 10.4 -11", BLK, 0.6);
+          } else {
+            L("M-0.6 -4 L-1.2 0 M1 -4 L1.4 0", "#c86a2a", 0.5);
+            F("M-5 -7 Q-5 -10 -1 -10 L2 -10 Q3 -13 4.6 -12.6 Q6 -12.2 5.6 -11 L7 -10.6 L5.4 -10 Q4.6 -6.8 2 -5 Q-2 -4 -5 -7 Z", kind === "goose" ? "#ece4cc" : "#8a6a44");
+            F("M-4 -8 Q-1 -10.6 2 -8.4 Q-1 -6.6 -4 -8 Z", GRN, 0.3);
+            C(4.6, -11.4, 0.35, BLK, 0);
+          }
+          c.restore();
+        }
+        function fish(x, y, s, dir, col) {
+          c.save(); c.translate(x, y); c.scale(dir * s, s);
+          F("M-6 0 Q-1 -3.6 4.6 -0.6 Q5.4 0 4.6 0.6 Q-1 3.6 -6 0 Z", col);
+          F("M-5.6 0 L-8.6 -2.6 L-8 0 L-8.6 2.6 Z", col);
+          for (let k = -2; k <= 2; k++) L(`M${k * 1.6} -1.6 Q${k * 1.6 + 0.8} 0 ${k * 1.6} 1.6`, "rgba(30,30,40,.5)", 0.3);
+          C(3, -0.6, 0.4, BLK, 0);
+          c.restore();
+        }
+        function papyrus(x, fy, s, n, rnd) {
+          c.save(); c.translate(x, fy); c.scale(s, s);
+          for (let k = 0; k < n; k++) {
+            const a = (k / (n - 1) - 0.5) * 1.1, tx = Math.sin(a) * 16, ty = -22 - Math.cos(a) * 8 + rnd() * 3;
+            L(`M${(k - n / 2) * 0.8} 0 Q${tx * 0.3} ${ty * 0.5} ${tx} ${ty}`, GRN, 0.8);
+            c.save(); c.translate(tx, ty); c.rotate(a);
+            F("M0 0 L-4.4 -5 Q0 -7.4 4.4 -5 Z", "#5a9a5a", 0.35);
+            for (let j = -2; j <= 2; j++) L(`M0 0 L${j * 1.8} -5.6`, "#2e5a34", 0.25);
+            c.restore();
+          }
+          F("M-5 0 Q0 -4 5 0 Z", "#4a7a3a", 0.35);
+          c.restore();
+        }
+        function water(x0, x1, y0, y1, rnd) {
+          F(`M${x0} ${y0} H${x1} V${y1} H${x0} Z`, "#3a6aa8", 0);
+          for (let y = y0 + 2; y < y1; y += 3) { let d = `M${x0} ${y}`; for (let x = x0; x < x1; x += 3) d += ` L${x + 1.5} ${y - 1} L${x + 3} ${y}`; L(d, "rgba(16,24,40,.7)", 0.4); }
+        }
+        function boat(x, y, len) {
+          c.save(); c.translate(x, y);
+          const h = len / 2;
+          F(`M${-h} -6 Q${-h + 4} 2 0 2 Q${h - 4} 2 ${h} -6 Q${h + 2} -9 ${h + 3} -11 L${h + 1} -9.4 Q${h - 5} -3 0 -3 Q${-h + 5} -3 ${-h - 1} -9.4 L${-h - 3} -11 Q${-h + 2} -9 ${-h} -6 Z`, "#c8a24a");
+          for (let k = -h + 4; k < h - 3; k += 4) L(`M${k} -3 L${k + 0.6} 1.6`, "#7a5a24", 0.5);
+          c.restore();
+        }
+        function table(x, fy) {
+          F(`M${x - 1} ${fy} L${x + 1} ${fy} L${x + 0.8} ${fy - 12} L${x - 0.8} ${fy - 12} Z`, "#c8962e");
+          F(`M${x - 7} ${fy - 12} H${x + 7} V${fy - 13.6} H${x - 7} Z`, "#c8962e");
+          F(`M${x - 6} ${fy - 13.6} Q${x - 6} ${fy - 17} ${x - 3} ${fy - 17} Q${x} ${fy - 17} ${x} ${fy - 13.6} Z`, "#c88a3a");
+          F(`M${x} ${fy - 13.6} Q${x} ${fy - 18.6} ${x + 3.4} ${fy - 18.6} Q${x + 6.6} ${fy - 18.6} ${x + 6.4} ${fy - 13.6} Z`, RED);
+          C(x - 1.6, fy - 19.6, 2, GRN); C(x + 2.6, fy - 21, 1.6, "#e0b040");
+          L(`M${x - 4} ${fy - 17} L${x - 6} ${fy - 25}`, GRN, 0.6); F(`M${x - 6} ${fy - 25} Q${x - 8.4} ${fy - 28} ${x - 7.4} ${fy - 30} Q${x - 6} ${fy - 28} ${x - 5} ${fy - 30} Q${x - 4} ${fy - 27.6} ${x - 6} ${fy - 25} Z`, "#e8e0c8", 0.3);
+        }
+        function scarab(x, y, s) {
+          c.save(); c.translate(x, y); c.scale(s, s);
+          for (const sd of [-1, 1]) { for (let k = 0; k < 4; k++) F(`M${sd * 4} ${-2 + k * 1.6} Q${sd * 14} ${-6 + k * 2.2} ${sd * (22 - k * 2)} ${-4 + k * 3} L${sd * (20 - k * 2)} ${-2.6 + k * 3} Q${sd * 12} ${-3 + k * 2.4} ${sd * 4} ${k * 1.6} Z`, [BLU, RED, GRN, GLD][k], 0.3); }
+          F("M-4 -2 Q-4 -9 0 -9 Q4 -9 4 -2 Q4 6 0 6 Q-4 6 -4 -2 Z", "#2a6a6a"); L("M0 -7 V6 M-4 -2 H4", BLK, 0.4);
+          C(0, -12.6, 3.6, "#c8361e");
+          c.restore();
+        }
+        function eyeH(x, y, s) {
+          c.save(); c.translate(x, y); c.scale(s, s);
+          F("M-8 0 Q0 -6 8 0 Q0 4.6 -8 0 Z", "#f2ead6"); C(0, -0.6, 2.4, BLK, 0);
+          L("M-9 -4.6 Q0 -10 9 -4.6", BLK, 1.2); L("M8 0 L13 -0.6", BLK, 1); L("M-1 3.2 L-2.6 9 M2 3 Q3.6 8.6 7.4 8", BLK, 1);
+          c.restore();
+        }
+        function ankh(x, y, s, col) { c.save(); c.translate(x, y); c.scale(s, s); L("M0 0 C-3.4 -1 -3 -6 0 -6 C3 -6 3.4 -1 0 0 Z M0 0 V9 M-4 1.4 H4", col || GLD, 1.4); c.restore(); }
+        function textCol(x, y0, y1, w, rnd, col) {   // dikey yazı sütunu
+          L(`M${x - w / 2} ${y0} V${y1} M${x + w / 2} ${y0} V${y1}`, "rgba(40,30,20,.7)", 0.35);
+          let y = y0 + 3;
+          while (y < y1 - 4) { const sz = 5 + rnd() * 1.5, gi = (rnd() * HG.length) | 0; hglyph(c, gi, x, y + sz / 2, sz, "paint", col || (gi % 3 === 0 ? BLU : gi % 3 === 1 ? BLK : GRN)); y += sz + 1.4; }
+        }
+        function textRow(x0, x1, y, h, rnd) {
+          let x = x0 + 2;
+          while (x < x1 - 4) { const sz = h * (0.75 + rnd() * 0.15), gi = (rnd() * HG.length) | 0; hglyph(c, gi, x + sz / 2, y, sz, "paint", [BLU, RED, GRN, BLK][gi % 4]); x += sz + 1.2; }
+        }
+        function frieze(y, h) {   // renkli dikdörtgen kuşak
+          F(`M0 ${y} H512 V${y + h} H0 Z`, BLK, 0);
+          for (let x = 0; x < 512; x += 6) F(`M${x + 0.6} ${y + 0.8} H${x + 5.4} V${y + h - 0.8} H${x + 0.6} Z`, [BLU, RED, GRN, GLD][(x / 6) % 4], 0);
+        }
+        function kheker(y, h) {
+          for (let x = 0; x < 512; x += 8) { F(`M${x + 1} ${y + h} V${y + 3} Q${x + 1} ${y} ${x + 4} ${y} Q${x + 7} ${y} ${x + 7} ${y + 3} V${y + h} Z`, [GRN, RED, BLU][(x / 8) % 3]); C(x + 4, y + h * 0.4, 1.2, GLD, 0.2); }
+        }
+        function ground(y) { F(`M0 ${y} H512 V${y + 1.6} H0 Z`, BLK, 0); }
+
+        // ---- üç tema ----
+        function nile(rnd) {
+          frieze(0, 5);
+          // üst kuşak: sürü ve çobanlar
+          const g1 = 44;
+          for (let k = 0; k < 9; k++) {
+            const x = 16 + k * 56;
+            if (k % 3 === 2) papyrus(x, g1, 0.9, 7, rnd);
+            else if (k % 3 === 1) person(x, g1, 32, 1, { pose: "staff" });
+            else { const sp = []; for (let j = 0; j < 4; j++) sp.push([-10 + rnd() * 20, -16 + rnd() * 8, 1.6 + rnd() * 2]); cow(x - 4, g1, 1.05, 1, sp); }
+          }
+          ground(g1); F("M0 45.6 H512 V49 H0 Z", "#d8a53a", 0); L("M0 47.4 H512", BLU, 0.8);
+          // ana kuşak
+          const g2 = 96;
+          person(28, g2, 44, 1, { sit: 1, pose: "offer", carry: "lotus" }); person(40, g2, 42, 1, { sit: 1, fem: 1, pose: "walk" });
+          table(72, g2);
+          person(98, g2, 44, -1, { kneel: 1, fem: 1, pose: "offer", carry: "jar" }); person(120, g2, 44, -1, { kneel: 1, fem: 1, pose: "offer", carry: "lotus" });
+          eyeH(160, 60, 1.1); scarab(236, 64, 1.0); eyeH(330, 60, 1.1); ankh(196, 84, 1.1);
+          water(150, 400, 98, 112, rnd);
+          boat(270, 99, 90);
+          person(250, 96, 46, 1, { head: "falcon", disk: 1, pose: "staff", was: 1, apron: 1 }); person(282, 96, 46, -1, { head: "jackal", pose: "offer", carry: "ankh", apron: 1 });
+          for (let k = 0; k < 7; k++) fish(165 + k * 34 + rnd() * 8, 105 + (k % 2) * 3, 0.9, k % 2 ? 1 : -1, ["#8a9aa8", "#7a8a7a", "#9a8a7a"][k % 3]);
+          papyrus(150, g2, 1, 9, rnd); papyrus(404, g2, 1, 9, rnd);
+          for (let k = 0; k < 4; k++) person(430 + k * 18, g2, 42, -1, { pose: k % 2 ? "raise" : "walk" });
+          for (let k = 0; k < 3; k++) bird(350 + k * 14, 80, 0.9, 1, "goose");
+          ground(g2);
+          // alt kuşak: sazlık ve kuşlar
+          F("M0 112 H512 V128 H0 Z", "#6a7a4a", 0);
+          for (let k = 0; k < 10; k++) { const x = 20 + k * 52 + rnd() * 10; if (k % 2) papyrus(x, 126, 0.55, 6, rnd); else bird(x, 126, 0.9, k % 4 ? 1 : -1, k % 3 ? "duck" : "ibis"); }
+        }
+        function gods(rnd) {
+          kheker(0, 10);
+          F("M0 10 H512 V12 H0 Z", BLU, 0);
+          const g = 106;
+          // kral sunuyor → tahtta Osiris, arkasında İsis
+          textCol(14, 14, 42, 8, rnd); textCol(24, 14, 42, 8, rnd);
+          person(40, g, 60, 1, { crown: "blue", pose: "offer", carry: "jar", apron: 1, beard: 1 });
+          table(68, g); papyrus(84, g, 0.9, 7, rnd);
+          person(110, g, 60, -1, { sit: 1, throne: 1, skin: SK.g, crown: "atef", pose: "crook", mummy: 1, beard: 1 });
+          person(132, g, 58, -1, { fem: 1, dress: "rgba(180,50,36,.86)", pose: "raise", disk: 1 });
+          textCol(102, 14, 38, 8, rnd); textCol(112, 14, 38, 8, rnd); textCol(122, 14, 38, 8, rnd);
+          ankh(150, 60, 1.3);
+          // Anubis, Thoth yazıyor, Maat tüyü
+          person(176, g, 60, 1, { head: "jackal", pose: "staff", was: 1, apron: 1 });
+          person(206, g, 60, 1, { head: "ibis", pose: "write", apron: 1 });
+          textCol(236, 14, 60, 9, rnd); textCol(246, 14, 60, 9, rnd);
+          person(270, g, 56, -1, { fem: 1, feather: 1, pose: "offer", carry: "ankh", dress: "rgba(230,222,200,.85)" });
+          scarab(312, 40, 1.0);
+          // Horus kralı karşılıyor
+          person(352, g, 60, 1, { crown: "white", pose: "raise", apron: 1, beard: 1 });
+          person(384, g, 60, -1, { head: "falcon", disk: 1, pose: "offer", carry: "ankh", apron: 1 });
+          textCol(410, 14, 50, 8, rnd); textCol(420, 14, 50, 8, rnd);
+          table(444, g); person(474, g, 60, -1, { fem: 1, pose: "raise", dress: "rgba(238,230,208,.82)" });
+          eyeH(498, 30, 0.9);
+          ground(g);
+          F("M0 108 H512 V128 H0 Z", BLK, 0); F("M0 110 H512 V113 H0 Z", "#c8962e", 0); F("M0 116 H512 V118 H0 Z", RED, 0); F("M0 121 H512 V122.6 H0 Z", "#c8962e", 0);
+        }
+        function harvest(rnd) {
+          frieze(0, 5);
+          const g1 = 42;
+          for (let k = 0; k < 8; k++) {
+            const x = 20 + k * 62;
+            for (let j = 0; j < 7; j++) { const sx = x + 14 + j * 2.4; L(`M${sx} ${g1} L${sx + 0.6} ${g1 - 20}`, "#c8a040", 0.6); F(`M${sx - 0.4} ${g1 - 20} Q${sx + 0.6} ${g1 - 26} ${sx + 1.6} ${g1 - 20} Z`, "#d8b048", 0.25); }
+            person(x, g1, 32, 1, { pose: k % 2 ? "offer" : "raise", carry: "bread" });
+            if (k % 3 === 0) { F(`M${x + 36} ${g1} L${x + 34} ${g1 - 6} L${x + 44} ${g1 - 6} L${x + 42} ${g1} Z`, "#b07a34"); }
+          }
+          for (let k = 0; k < 6; k++) bird(40 + k * 80 + rnd() * 20, 14, 0.7, 1, "duck");
+          ground(g1); frieze(44, 4);
+          // yazı kuşağı
+          F("M0 49 H512 V78 H0 Z", "#e6d6b0", 0);
+          L("M0 63.5 H512", "rgba(40,30,20,.5)", 0.4);
+          textRow(0, 512, 56, 10, rnd); textRow(0, 512, 71, 10, rnd);
+          frieze(78, 4);
+          // sunu taşıyanlar
+          const g2 = 124;
+          for (let k = 0; k < 11; k++) {
+            const x = 18 + k * 46, fem = k % 2 === 1;
+            person(x, g2, 38, 1, { fem, pose: k % 3 === 0 ? "head" : "offer", carry: ["jar", "lotus", "bread"][k % 3], dress: fem ? "rgba(238,230,208,.82)" : undefined });
+            if (k % 4 === 2) { F(`M${x + 16} ${g2} L${x + 15} ${g2 - 8} L${x + 25} ${g2 - 8} L${x + 24} ${g2} Z`, RED); C(x + 18, g2 - 9.6, 1.8, GRN); C(x + 21.6, g2 - 9.8, 1.6, "#e0b040"); }
+          }
+          ground(g2);
+        }
+        const THEMES = [nile, gods, harvest];
+        return {
+          n: THEMES.length,
+          draw(ctx, theme, seed) { c = ctx; let s = seed >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; THEMES[theme](rnd); c = null; }
+        };
+      })();
+      // Duvar resminin bir parçası (seg: 0..3): boya + sıva, yaşlandırma, kabartma ışığı
+      function buildMuralSeg(theme, seg) {
+        const S = 128, N = WALL_N, K = N / S, t = document.createElement("canvas"); t.width = t.height = N;
+        const pcv = document.createElement("canvas"); pcv.width = pcv.height = N; const pc = pcv.getContext("2d");
+        pc.scale(K, K); pc.translate(-seg * S, 0);
+        pc.fillStyle = ["#c98d52", "#d9b37a", "#cfa063"][theme]; pc.fillRect(seg * S - 1, -1, S + 2, S + 2);
+        MURAL.draw(pc, theme, 7331 + theme * 977);
+        const pd = pc.getImageData(0, 0, N, N).data;
+        // sıva çatlakları (tüm resim için aynı tohum, parçalar birbirine uyar)
+        const kcv = document.createElement("canvas"); kcv.width = kcv.height = N; const kc = kcv.getContext("2d"); kc.scale(K, K); kc.translate(-seg * S, 0);
+        { let s = 4242 + theme * 31; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+          kc.strokeStyle = "#fff"; kc.lineCap = "round";
+          for (let k = 0; k < 14; k++) { let x = r() * 512, y = r() * 128; kc.lineWidth = 0.35 + r() * 0.5; kc.beginPath(); kc.moveTo(x, y); const a0 = r() * 6.28; for (let j = 0; j < 9; j++) { const a = a0 + (r() - 0.5) * 1.6; x += Math.cos(a) * (3 + r() * 6); y += Math.sin(a) * (3 + r() * 6); kc.lineTo(x, y); } kc.stroke(); } }
+        const kd = kc.getImageData(0, 0, N, N).data;
+        const img = t.getContext("2d").createImageData(N, N), px = img.data, H = new Float32Array(N * N);
+        const nA = wallNoise(theme * 11 + 3), nB = wallNoise(theme * 17 + 5), nC = wallNoise(theme * 23 + 9);
+        for (let Y = 0; Y < N; Y++) {
+          const ly = Y / K, soot = Math.max(0, 1 - ly / (S * 0.28)), damp = Math.max(0, (ly - S * 0.74) / (S * 0.26));
+          for (let X = 0; X < N; X++) {
+            const i = Y * N + X, o = i * 4, u = X / N + seg;
+            const m1 = nA(u * 6, (Y / N) * 6, 24), m2 = nB(u * 24, (Y / N) * 24, 96), g = nC(u * 90, (Y / N) * 90, 360);
+            const fl = nC(u * 16 + 5, (Y / N) * 16, 64) * 0.7 + m2 * 0.3, keep = Math.max(0, Math.min(1, (fl - 0.16) * 9)) * (0.9 + m2 * 0.1);
+            const kv = kd[o + 3] / 255, pa = pd[o + 3] / 255;
+            const pl = (0.9 + m1 * 0.16) * (0.93 + g * 0.12);
+            let r = 214 * pl, gg = 198 * pl, b = 168 * pl;   // sıva
+            const k = pa * keep * (0.92 - kv * 0.4), tone = 0.86 + m1 * 0.18 + (g - 0.5) * 0.08;
+            r += (pd[o] * tone - r) * k; gg += (pd[o + 1] * tone - gg) * k; b += (pd[o + 2] * tone - b) * k;
+            const st = nB(u * 20 + 9, (Y / N) * 1.6, 80); if (st > 0.62) { const f = 1 - (st - 0.62) * 0.8 * (0.25 + ly / S); r *= f; gg *= f; b *= f; }
+            if (soot > 0) { const f = 1 - 0.5 * soot * soot * (0.5 + m1 * 0.7); r *= f; gg *= f; b *= f; }
+            if (damp > 0) { const f = damp * 0.35 * (0.4 + m2); r += (60 - r) * f; gg += (58 - gg) * f; b += (42 - b) * f; }
+            if (kv > 0) { const f = 1 - kv * 0.55; r *= f; gg *= f; b *= f; }
+            px[o] = r; px[o + 1] = gg; px[o + 2] = b; px[o + 3] = 255;
+            H[i] = 0.7 + keep * pa * 0.06 + (m2 - 0.5) * 0.12 + (g - 0.5) * 0.035 - kv * 0.3 - (1 - keep) * 0.05;
+          }
+        }
+        const Lv = [-0.42, -0.62, 0.66], kN = 5;
+        for (let Y = 0; Y < N; Y++) {
+          const ym = Math.max(0, Y - 1) * N, yp = Math.min(N - 1, Y + 1) * N;
+          for (let X = 0; X < N; X++) {
+            const i = Y * N + X, xm = Math.max(0, X - 1), xp = Math.min(N - 1, X + 1);
+            const dx = (H[Y * N + xp] - H[Y * N + xm]) * kN, dy = (H[yp + X] - H[ym + X]) * kN, il = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+            const lit = Math.max(0, (-dx * Lv[0] - dy * Lv[1] + Lv[2]) * il), kk = 0.42 + 0.86 * lit, o = i * 4;
+            px[o] = Math.min(255, px[o] * kk); px[o + 1] = Math.min(255, px[o + 1] * kk); px[o + 2] = Math.min(255, px[o + 2] * kk * 0.97);
+          }
+        }
+        t.getContext("2d").putImageData(img, 0, 0);
+        const mips = [t];
+        for (let n = N / 2; n >= 64; n /= 2) { const m = document.createElement("canvas"); m.width = m.height = n; const mc = m.getContext("2d"); mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = "high"; mc.drawImage(mips[mips.length - 1], 0, 0, n, n); mips.push(m); }
+        return mips;
+      }
+      const PANELS = { mur: [], hie: [] };
+      let _wPanel = false;
+      function panelFor(type, mapX, mapY, side, lv) {
+        _wPanel = false;
+        if (type >= 3) return null;
+        const along = side === 0 ? mapY : mapX, across = side === 0 ? mapX : mapY, grp = Math.floor(along / 4);
+        let h = (Math.imul(across + 17, 92821) ^ Math.imul(grp + 3, 68917) ^ Math.imul(side + 1, 3511) ^ Math.imul((state.wave || 1) + 7, 131)) >>> 0;
+        h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+        const pick = h % 100, murP = type === 2 ? 38 : 20, hieP = murP + (type === 1 ? 26 : 14);
+        if (pick < murP) {
+          const th = (h >>> 8) % MURAL.n, seg = ((along % 4) + 4) % 4, set = PANELS.mur[th] && PANELS.mur[th][seg];
+          if (set) { _wPanel = true; return set[Math.min(lv + WALL_LOD, set.length - 1)]; }
+        } else if (pick < hieP) {
+          const set = PANELS.hie[(Math.imul(mapX, 7) + Math.imul(mapY, 13) + side) % 3];
+          if (set) { _wPanel = true; return set[Math.min(lv + WALL_LOD, set.length - 1)]; }
+        }
+        return null;
+      }
+      (function panelQueue() {
+        const jobs = [];
+        for (let v = 0; v < 3; v++) jobs.push(["hie", v]);
+        for (let th = 0; th < MURAL.n; th++) for (let s = 0; s < 4; s++) jobs.push(["mur", th, s]);
+        const step = () => {
+          const j = jobs.shift(); if (!j) return;
+          try {
+            if (j[0] === "hie") PANELS.hie[j[1]] = buildWallTex(1, j[1], hieroDeco(j[1]));
+            else { (PANELS.mur[j[1]] = PANELS.mur[j[1]] || [])[j[2]] = buildMuralSeg(j[1], j[2]); }
+          } catch (err) { console.warn("duvar resmi:", err); }
+          setTimeout(step, 140);
+        };
+        setTimeout(step, 2600);
+      })();
+      function wallTexFor(type, mapX, mapY, lineHeight, side) {
+        const lv = lineHeight > 360 ? 0 : lineHeight > 170 ? 1 : lineHeight > 80 ? 2 : 3;
+        const pan = panelFor(type, mapX, mapY, side, lv); if (pan) return pan;
         const set = WALLTEX[type - 1] || WALLTEX[0];
         const v = (((mapX * 73856093) ^ (mapY * 19349663)) >>> 0) % WALL_VARIANTS;
         const mips = set[v] || set[0];
-        const lv = lineHeight > 360 ? 0 : lineHeight > 170 ? 1 : lineHeight > 80 ? 2 : 3;
         return mips[Math.min(lv + WALL_LOD, mips.length - 1)];
       }
 
@@ -8794,7 +9241,7 @@ window.HERO3D = (function () {
           const shade = (lit
             ? Math.min(1, lightAt(lightMap(state.mapInfo), p.x + rayDirX * (perpWallDist - 0.05), p.y + rayDirY * (perpWallDist - 0.05)) * flicker * Math.max(0.7, 1 - perpWallDist * 0.02))
             : Math.max(0.02, Math.min(1, (0.95 - perpWallDist * 0.17) * flicker), lightAt(ATMOS.pools(state.mapInfo), p.x + rayDirX * (perpWallDist - 0.05), p.y + rayDirY * (perpWallDist - 0.05)) * flicker * Math.max(0, 1 - perpWallDist * 0.09))) * (side === 1 ? (lit ? 0.82 : 0.7) : 1);
-          const wtx = wallTexFor(wallType, mapX, mapY, lineHeight), wn = wtx.width;
+          const wtx = wallTexFor(wallType, mapX, mapY, lineHeight, side), wn = wtx.width;
           ctx.drawImage(wtx, Math.min(wn - 1, Math.floor(wallX * wn)), 0, 1, wn,
             i * stripWidth, drawStart, stripWidth, lineHeight);
           if (_W) {
@@ -8803,7 +9250,7 @@ window.HERO3D = (function () {
             r[5] = wallType < 3 && (mapX + mapY) % (lit ? 2 : 3) === 0 ? Math.max(0, 0.3 - Math.abs(wallX - 0.5)) * flicker * shade : 0;
             ctx.drawImage(WALL_WET, 0, 0, 1, 64, i * stripWidth, drawStart, stripWidth, lineHeight);
           }
-          if (wallType < 3 && (mapX + mapY) % 3 !== 0 && (mapX * 5 + mapY * 3) % 3 === 0) {
+          if (!_wPanel && wallType < 3 && (mapX + mapY) % 3 !== 0 && (mapX * 5 + mapY * 3) % 3 === 0) {
             ctx.drawImage(DECOR[(mapX * 3 + mapY) % 4], Math.min(255, Math.floor(wallX * 256)), 0, 1, 256,
               i * stripWidth, drawStart, stripWidth, lineHeight);
           }
