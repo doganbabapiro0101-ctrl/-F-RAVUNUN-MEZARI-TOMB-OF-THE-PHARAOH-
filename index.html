@@ -6328,125 +6328,141 @@ window.HERO3D = (function () {
         };
       }
       function buildWallTex(type, variant) {
+        // Gerçekçi kireçtaşı duvar: düzensiz bloklar, aşınmış kenarlar, oyma (kabartma ışığıyla), solmuş ve dökülen boya
         const S = 128, N = WALL_N, K = N / S, t = document.createElement("canvas");
         t.width = t.height = N;
-        const c = t.getContext("2d"); c.scale(K, K);
+        const c = t.getContext("2d");
+        const layer = () => { const cv = document.createElement("canvas"); cv.width = cv.height = N; const x = cv.getContext("2d"); x.scale(K, K); x.lineCap = "round"; x.lineJoin = "round"; return x; };
+        const pc = layer(), kc = layer();   // boya katmanı, oyma maskesi
         let seed = type * 7919 + 13 + variant * 104729;
         const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-        const base = [[196, 160, 104], [176, 154, 124], [190, 152, 98]][type - 1];
-        const rows = type === 2 ? 4 : 8, bh = S / rows, bw = type === 2 ? 64 : 32;
-        c.fillStyle = "#1a0f06"; c.fillRect(0, 0, S, S);
-        const tone = [];
-        for (let r = 0; r < rows; r++) {
-          const off = (r % 2) * (bw / 2); tone[r] = [];
-          for (let x = -off; x < S; x += bw) {
-            const v = (rnd() - 0.5) * 34, y = r * bh, warm = (rnd() - 0.5) * 14;
-            tone[r].push(v);
-            const g = c.createLinearGradient(x, y, x + bw, y + bh);
-            g.addColorStop(0, `rgb(${base[0] + v + 18 + warm | 0},${base[1] + v + 14 | 0},${base[2] + v + 6 - warm | 0})`);
-            g.addColorStop(1, `rgb(${base[0] + v - 20 + warm | 0},${base[1] + v - 22 | 0},${base[2] + v - 20 - warm | 0})`);
-            c.fillStyle = g; c.fillRect(x + 0.6, y + 0.6, bw - 1.2, bh - 1.2);
+        const base = [[174, 160, 134], [172, 160, 138], [180, 162, 128]][type - 1];
+
+        // ---- taş düzeni (yatayda kesintisiz tekrar eder) ----
+        const rows = [];
+        {
+          const n = type === 1 ? 5 + (variant % 2) : 4, hs = []; let sum = 0;
+          for (let r = 0; r < n; r++) { const h = type === 1 ? 0.7 + rnd() * 0.6 : 0.9 + rnd() * 0.2; hs.push(h); sum += h; }
+          let y = 0;
+          for (let r = 0; r < n; r++) {
+            const h = r === n - 1 ? S - y : Math.round((hs[r] / sum) * S), xs = [];
+            if (type === 3) xs.push(0);
+            else { let x = 0; while (x < S) { let w = type === 2 ? 42 + rnd() * 30 : 24 + rnd() * 40; if (S - (x + w) < 18) w = S - x; xs.push(x); x += w; } }
+            const b = xs.map((x0, k) => ({ x0, w: (k + 1 < xs.length ? xs[k + 1] : S) - x0, v: (rnd() - 0.5) * 2, warm: rnd() - 0.5, dark: rnd() < 0.14, lift: rnd() * 0.22, ch: rnd() }));
+            rows.push({ y, h, off: type === 3 ? 0 : rnd() * S, b }); y += h;
           }
         }
-        // çatlaklar
-        for (let k = 0; k < 2 + variant; k++) {
-          let x = rnd() * S, y = rnd() * S * 0.5;
-          c.beginPath(); c.moveTo(x, y);
-          for (let j = 0; j < 7; j++) { x += (rnd() - 0.5) * 14; y += 5 + rnd() * 9; c.lineTo(x, y); }
-          c.strokeStyle = "rgba(20,8,0,.8)"; c.lineWidth = 0.9; c.stroke();
-          c.strokeStyle = "rgba(255,230,170,.22)"; c.lineWidth = 0.45; c.translate(0.6, 0.3); c.stroke(); c.translate(-0.6, -0.3);
-        }
-        // kurum (üst) ve nem / tuz lekesi (alt)
-        let g = c.createLinearGradient(0, 0, 0, S);
-        g.addColorStop(0, "rgba(8,3,0,.55)"); g.addColorStop(0.3, "rgba(8,3,0,0)");
-        g.addColorStop(0.74, "rgba(40,52,24,0)"); g.addColorStop(1, "rgba(34,44,18,.5)");
-        c.fillStyle = g; c.fillRect(0, 0, S, S);
-        for (let k = 0; k < 3; k++) {   // akıntı izleri
-          const x = rnd() * S, len = 20 + rnd() * 50, gg = c.createLinearGradient(0, 0, 0, len);
-          gg.addColorStop(0, "rgba(20,10,2,.35)"); gg.addColorStop(1, "rgba(20,10,2,0)");
-          c.fillStyle = gg; c.fillRect(x, 0, 1.5 + rnd() * 3, len);
-        }
-        // oymalar
+        const rowOf = new Int16Array(N);
+        for (let Y = 0; Y < N; Y++) { const ly = Y / K; let r = 0; while (r < rows.length - 1 && ly >= rows[r + 1].y) r++; rowOf[Y] = r; }
+
+        // ---- oymalar (maske) ve boya izleri ----
         const glyphs = ["M0 -2 C-5 -8 5 -8 0 -2 V6 M-4 0 H4", "M-5 0 Q0 -5 5 0 Q0 4 -5 0 M0 -1 V1 M-1 3 L-3 6 M2 3 Q5 7 6 4", "M-4 6 L0 0 L-2 -5 L3 -4 L2 1 L5 4 M0 0 V6", "M-5 -3 l2.5 -2 l2.5 2 l2.5 -2 l2.5 2 M-5 3 l2.5 -2 l2.5 2 l2.5 -2 l2.5 2", "M-4 0 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M0 0 h.5", "M0 -4 V6 M-3 -2 Q-8 0 -5 5 M3 -2 Q8 0 5 5 M-3 -4 Q0 -8 3 -4 Q4 5 0 6 Q-4 5 -3 -4"];
-        const carve = (i, x, y, sc) => {   // oyuk: üst-solda gölge, alt-sağda ışık
+        const carve = (i, x, y, sc, paint) => {
           const d = P2D(glyphs[i % 6]);
-          for (const [dx, dy, col, w] of [[0.45, 0.45, "rgba(255,235,180,.5)", 1.1], [0, 0, "rgba(34,16,3,.92)", 1.05], [-0.2, -0.2, "rgba(10,4,0,.5)", 0.5]]) {
-            c.save(); c.translate(x + dx, y + dy); c.scale(sc / 2, sc / 2); c.strokeStyle = col; c.lineWidth = w * 2 / sc * 1.6; c.lineCap = "round"; c.lineJoin = "round"; c.stroke(d); c.restore();
-          }
+          kc.save(); kc.translate(x, y); kc.scale(sc / 2, sc / 2); kc.strokeStyle = "#fff"; kc.lineWidth = 3.4 / sc; kc.stroke(d); kc.restore();
+          if (paint) { pc.save(); pc.translate(x, y); pc.scale(sc / 2, sc / 2); pc.strokeStyle = paint; pc.lineWidth = 2.6 / sc; pc.stroke(d); pc.restore(); }
         };
         const gOff = variant * 2;
         if (type === 1) {
-          const pg = c.createLinearGradient(46, 0, 82, 0);
-          pg.addColorStop(0, "rgba(40,20,4,.35)"); pg.addColorStop(0.5, "rgba(255,230,170,.16)"); pg.addColorStop(1, "rgba(40,20,4,.35)");
-          c.fillStyle = pg; c.fillRect(46, 0, 36, S);
-          c.strokeStyle = "rgba(30,14,2,.6)"; c.lineWidth = 0.8; c.strokeRect(46.5, -1, 35, S + 2);
-          c.strokeStyle = "rgba(255,230,170,.22)"; c.lineWidth = 0.4; c.strokeRect(47.2, -1, 33.6, S + 2);
-          for (let i = 0; i < 6; i++) carve(i + gOff, 64, 11 + i * 21.2, 3.5);
+          kc.fillStyle = "rgba(255,255,255,.16)"; kc.fillRect(46, 0, 36, S);   // hafif çökük yazıt şeridi
+          kc.strokeStyle = "rgba(255,255,255,.3)"; kc.lineWidth = 0.9; kc.strokeRect(46.5, -1, 35, S + 2);
+          for (let i = 0; i < 6; i++) carve(i + gOff, 64, 11 + i * 21.2, 3.5, i % 2 ? "rgba(120,48,26,.55)" : "rgba(40,62,96,.45)");
         } else if (type === 2) {
-          for (const [y, col] of [[10, "#1f4e8c"], [26, "#a8321f"], [84, "#a8321f"], [100, "#1f4e8c"]]) {
-            c.globalAlpha = 0.8; c.fillStyle = col; c.fillRect(0, y, S, 10);
-            c.globalAlpha = 1; c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(0, y, S, 1.2);
-            c.fillStyle = "rgba(0,0,0,.4)"; c.fillRect(0, y + 8.8, S, 1.2);
-          }
-          for (let x = 0; x < S; x += 16) { c.fillStyle = "#e6c25a"; c.fillRect(x, 0, 8, 8); c.fillRect(x + 8, S - 8, 8, 8); }
-          for (let i = 0; i < 4; i++) { carve(i + 2 + gOff, 16 + i * 32, 44, 4.4); carve(i + 5 + gOff, 16 + i * 32, 68, 4.4); }
+          for (const [y, col] of [[10, "#2a4f80"], [26, "#963322"], [84, "#963322"], [100, "#2a4f80"]]) { pc.fillStyle = col; pc.fillRect(0, y, S, 10); }
+          for (let x = 0; x < S; x += 16) { pc.fillStyle = "#c9a447"; pc.fillRect(x, 0, 8, 8); pc.fillRect(x + 8, S - 8, 8, 8); }
+          for (const y of [10, 36, 84, 110]) { kc.fillStyle = "rgba(255,255,255,.18)"; kc.fillRect(0, y - 0.6, S, 1.2); }
+          for (let i = 0; i < 4; i++) { carve(i + 2 + gOff, 16 + i * 32, 44, 4.4, "rgba(34,58,96,.7)"); carve(i + 5 + gOff, 16 + i * 32, 68, 4.4, "rgba(34,58,96,.7)"); }
         } else {
-          for (let x = 0; x < S; x += 16) { c.fillStyle = "rgba(70,40,10,.4)"; c.fillRect(x, 0, 4, S); c.fillStyle = "rgba(255,225,150,.18)"; c.fillRect(x + 4, 0, 1.5, S); }
-          for (const y of [6, 108]) { c.fillStyle = "#e6b83c"; c.fillRect(0, y, S, 14); c.fillStyle = "#1f4e8c"; c.fillRect(0, y + 5, S, 4); c.fillStyle = "rgba(255,255,255,.3)"; c.fillRect(0, y, S, 1.2); }
-          c.fillStyle = "#c9a23a"; c.fillRect(36, 40, 56, 44); c.strokeStyle = "rgba(60,35,0,.8)"; c.lineWidth = 1.4; c.strokeRect(36, 40, 56, 44);
-          c.save(); c.translate(64, 62); c.scale(4.4, 4.4); c.strokeStyle = "#14345f"; c.lineWidth = 0.6; c.stroke(P2D(glyphs[(1 + variant) % 6])); c.restore();
+          for (let x = 0; x < S; x += 16) { const fg = kc.createLinearGradient(x - 1, 0, x + 6, 0); fg.addColorStop(0, "rgba(255,255,255,0)"); fg.addColorStop(0.5, "rgba(255,255,255,.5)"); fg.addColorStop(1, "rgba(255,255,255,0)"); kc.fillStyle = fg; kc.fillRect(x - 1, 0, 7, S); }   // yuvarlak yivler
+          for (const y of [6, 108]) { pc.fillStyle = "#c9a23a"; pc.fillRect(0, y, S, 14); pc.fillStyle = "#24497a"; pc.fillRect(0, y + 5, S, 4); kc.fillStyle = "rgba(255,255,255,.22)"; kc.fillRect(0, y - 0.6, S, 1.2); kc.fillRect(0, y + 13.4, S, 1.2); }
+          pc.fillStyle = "#b8963a"; pc.fillRect(36, 40, 56, 44);
+          kc.strokeStyle = "#fff"; kc.lineWidth = 1.6; kc.strokeRect(36, 40, 56, 44);
+          kc.save(); kc.translate(64, 62); kc.scale(4.4, 4.4); kc.strokeStyle = "#fff"; kc.lineWidth = 0.75; kc.stroke(P2D(glyphs[(1 + variant) % 6])); kc.restore();
+          pc.save(); pc.translate(64, 62); pc.scale(4.4, 4.4); pc.strokeStyle = "#1c3a66"; pc.lineWidth = 0.6; pc.stroke(P2D(glyphs[(1 + variant) % 6])); pc.restore();
         }
-        // kan sızıntısı (korku dokusu) — her çeşitte farklı yerde
+        // kan sızıntısı (korku dokusu): kurumuş, koyu
         if (type !== 3) for (let k = 0; k < 1 + (variant === 1 ? 1 : 0); k++) {
-          const x = 14 + rnd() * 100, len = 30 + rnd() * 50, gg = c.createLinearGradient(0, 0, 0, len);
-          gg.addColorStop(0, "rgba(100,8,6,.62)"); gg.addColorStop(1, "rgba(80,6,4,0)");
-          c.fillStyle = gg; c.fillRect(x, 0, 1.8, len); c.beginPath(); c.arc(x + 0.9, len * 0.85, 1.5, 0, 6.3); c.fill();
+          const x = 14 + rnd() * 100, len = 30 + rnd() * 50, gg = pc.createLinearGradient(0, 0, 0, len);
+          gg.addColorStop(0, "rgba(78,10,6,.75)"); gg.addColorStop(1, "rgba(60,8,4,0)");
+          pc.fillStyle = gg; pc.fillRect(x, 0, 1.6, len); pc.beginPath(); pc.arc(x + 0.8, len * 0.85, 1.3, 0, 6.3); pc.fill();
+        }
+        const pd = pc.getImageData(0, 0, N, N).data, kraw = kc.getImageData(0, 0, N, N).data, kd = new Float32Array(N * N);
+        for (let Y = 0; Y < N; Y++) for (let X = 0; X < N; X++) {
+          let a = 0; for (let j = -1; j <= 1; j++) { const yy = Math.min(N - 1, Math.max(0, Y + j)) * N; for (let i = -1; i <= 1; i++) a += kraw[(yy + ((X + i + N) % N)) * 4 + 3]; }
+          kd[Y * N + X] = a / (9 * 255);
         }
 
-        // ---- piksel geçişi: yükseklik haritası + kabartma ışığı + taş tanesi ----
-        const img = c.getImageData(0, 0, N, N), px = img.data, H = new Float32Array(N * N);
-        const nz = wallNoise(type * 31 + variant * 977 + 7), nz2 = wallNoise(type * 57 + variant * 131 + 3);
-        const per = 8;   // kaba gürültü: dokunun eni boyunca 8 hücre (tekrar eder)
-        let bs = type * 1000 + variant * 77;
-        const bh01 = () => { bs = (bs * 9301 + 49297) % 233280; return bs / 233280; };
-        const bump = [];   // taş başına hafif çıkıntı ve köşe kırığı
-        for (let r = 0; r < rows; r++) { bump[r] = []; for (let k = 0; k < S / bw + 1; k++) bump[r].push([bh01() * 0.22, bh01(), bh01()]); }
+        // ---- piksel geçişi 1: yükseklik ve renk ----
+        const img = c.createImageData(N, N), px = img.data, H = new Float32Array(N * N);
+        const nA = wallNoise(type * 31 + variant * 977 + 7), nB = wallNoise(type * 57 + variant * 131 + 3), nC = wallNoise(type * 13 + variant * 389 + 11);
+        const jointD = type === 2 ? 0.42 : 0;   // sıvalı duvarda derzler sığ
+        const mortar = [150, 136, 112];
         for (let Y = 0; Y < N; Y++) {
-          const ly = Y / K, r = Math.min(rows - 1, Math.floor(ly / bh)), by = ly - r * bh, off = (r % 2) * (bw / 2);
+          const ly = Y / K, row = rows[rowOf[Y]], by = ly - row.y, nb = row.b.length;
+          const soot = Math.max(0, 1 - ly / (S * 0.3)), damp = Math.max(0, (ly - S * 0.7) / (S * 0.3));
           for (let X = 0; X < N; X++) {
-            const lx = X / K, sx = lx + off, bi = Math.floor(sx / bw), bx = sx - bi * bw;
-            const bb = bump[r][((bi % bump[r].length) + bump[r].length) % bump[r].length];
-            const dEdge = Math.min(bx, bw - bx, by, bh - by);
-            let h = dEdge < 0.55 ? 0 : Math.min(1, (dEdge - 0.55) / 2.2);
-            h = h * h * (3 - 2 * h);
-            // köşe kırığı: taşın bir köşesi yontulmuş
-            const cx = bb[1] < 0.5 ? bx : bw - bx, cy = bb[2] < 0.5 ? by : bh - by;
-            if (bb[1] > 0.25 && cx + cy < 5.5 + bb[2] * 4) h *= Math.max(0, (cx + cy) / (5.5 + bb[2] * 4)) * 0.6;
-            const coarse = nz(X / N * per * 4, Y / N * per * 4, per * 4), fine = nz2(X / N * 64, Y / N * 64, 64);
-            const pit = fine > 0.86 ? (fine - 0.86) * 4 : 0;
-            H[Y * N + X] = h * (0.75 + bb[0] + coarse * 0.35) + fine * 0.07 - pit * 0.25;
+            const i = Y * N + X, o = i * 4, lx = X / K;
+            let sx = lx - row.off; sx -= Math.floor(sx / S) * S;
+            let bk = row.b[0]; for (let q = 1; q < nb; q++) if (sx >= row.b[q].x0) bk = row.b[q];
+            const bx = sx - bk.x0;
+            const m1 = nA((X / N) * 6, (Y / N) * 6, 6), m2 = nB((X / N) * 24, (Y / N) * 24, 24), g = nC((X / N) * 96, (Y / N) * 96, 96);
+            const e = nA((X / N) * 40 + 3, (Y / N) * 40, 40);
+            const dE = type === 3 ? Math.min(by, row.h - by) : Math.min(bx, bk.w - bx, by, row.h - by);
+            const jw = 0.25 + 0.9 * e;
+            let he = Math.max(0, Math.min(1, (dE - jw) / 1.3)); he = he * he * (3 - 2 * he);
+            if (type !== 3 && bk.ch > 0.3) {   // köşe kırıkları
+              const cd = Math.min(bx, bk.w - bx) + Math.min(by, row.h - by), lim = 3 + 7 * e * bk.ch;
+              if (cd < lim) he *= (cd / lim) * 0.7;
+            }
+            const h = jointD + (1 - jointD) * he;
+            const kv = kd[i];
+            const pit = g > 0.9 && m2 > 0.55 ? (g - 0.9) * 3 : 0;
+            H[i] = h * (0.8 + bk.lift * 0.6 + (m2 - 0.5) * 0.22 + (m1 - 0.5) * 0.18) + (g - 0.5) * 0.045 - pit * 0.3 - kv * 0.55 * Math.max(0.4, h);
+            // renk: taş tonu + iri ve ince lekeler + tabakalanma
+            let tone = (1 + bk.v * 0.08 + (m1 - 0.5) * 0.26 + (m2 - 0.5) * 0.12 + (g - 0.5) * 0.1) * (bk.dark ? 0.82 : 1);
+            tone *= 1 + 0.05 * Math.sin(ly * 1.3 + m1 * 6);
+            let r = base[0] * tone * (1 + bk.warm * 0.07), gr = base[1] * tone, b = base[2] * tone * (1 - bk.warm * 0.09);
+            const mt = (1 - he) * 0.65;   // derz harcı
+            if (mt > 0) { const mg = 0.75 + g * 0.35; r += (mortar[0] * mg - r) * mt; gr += (mortar[1] * mg - gr) * mt; b += (mortar[2] * mg - b) * mt; }
+            const ck = 1 - kv * 0.12; r *= ck; gr *= ck; b *= ck;
+            // yağmur değil, yüzyılların sızıntısı: dikey koyu izler
+            const st = nB((X / N) * 22 + 9, (Y / N) * 1.6, 22);
+            if (st > 0.62) { const f = 1 - (st - 0.62) * 0.9 * (0.25 + ly / S); r *= f; gr *= f; b *= f; }
+            // tavana yakın kurum
+            if (soot > 0) { const f = 1 - 0.55 * soot * soot * (0.5 + m1 * 0.7); r *= f; gr *= f; b *= f; }
+            // dipte nem ve tuz çiçeklenmesi
+            if (damp > 0) {
+              const f = damp * 0.38 * (0.4 + m2); r += (58 - r) * f; gr += (60 - gr) * f; b += (42 - b) * f;
+              if (g > 0.78 && m2 > 0.45) { const s = Math.min(1, (g - 0.78) * 4) * damp; r += (218 - r) * s; gr += (210 - gr) * s; b += (192 - b) * s; }
+            }
+            // boya: solmuş, pul pul dökülmüş
+            const pa = pd[o + 3] / 255;
+            if (pa > 0) {
+              const fl = Math.max(0, Math.min(1, (nC((X / N) * 20 + 5, (Y / N) * 20, 20) - 0.34) * 5)) * (0.3 + 0.7 * h) * (0.75 + g * 0.3);
+              const k = pa * fl * 0.8, pr = pd[o], pg = pd[o + 1], pb = pd[o + 2], L = (pr + pg + pb) / 3, sat = 0.72, tt = 0.78 + tone * 0.2;
+              r += ((L + (pr - L) * sat) * tt - r) * k; gr += ((L + (pg - L) * sat) * tt - gr) * k; b += ((L + (pb - L) * sat) * tt - b) * k;
+            }
+            px[o] = r; px[o + 1] = gr; px[o + 2] = b; px[o + 3] = 255;
           }
         }
-        const L = [-0.42, -0.62, 0.66], kN = 5.2;
+        // ---- piksel geçişi 2: kabartma ışığı ----
+        const L = [-0.42, -0.62, 0.66], kN = 5.6;
         for (let Y = 0; Y < N; Y++) {
-          const ym = Math.max(0, Y - 1) * N, yp = Math.min(N - 1, Y + 1) * N, ly = Y / K;
-          const strata = 1 + 0.045 * Math.sin(ly * 1.7 + nz(0, Y / N * 32, 8) * 7);
+          const ym = Math.max(0, Y - 1) * N, yp = Math.min(N - 1, Y + 1) * N;
           for (let X = 0; X < N; X++) {
             const xm = (X + N - 1) % N, xp = (X + 1) % N, i = Y * N + X;
             const dx = (H[Y * N + xp] - H[Y * N + xm]) * kN, dy = (H[yp + X] - H[ym + X]) * kN;
             const il = 1 / Math.sqrt(dx * dx + dy * dy + 1);
             const lit = Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) * il);
-            const cav = 0.5 + 0.5 * Math.min(1, H[i] * 1.6);            // derz ve oyuklar koyu
-            const grain = 0.9 + 0.2 * nz2(X / N * 128, Y / N * 128, 128);
-            const k = (0.28 + 1.1 * lit) * cav * grain * strata, o = i * 4;
+            const cav = 0.62 + 0.38 * Math.min(1, Math.max(0, H[i]) * 1.5);
+            const k = (0.3 + 1.05 * lit) * cav, o = i * 4;
             px[o] = Math.min(255, px[o] * k); px[o + 1] = Math.min(255, px[o + 1] * k * 0.985); px[o + 2] = Math.min(255, px[o + 2] * k * 0.96);
           }
         }
         c.putImageData(img, 0, 0);
         if (type === 3) {   // sütunun yuvarlak gövdesi
-          c.setTransform(1, 0, 0, 1, 0, 0);
           const cyl = c.createLinearGradient(0, 0, N, 0);
-          cyl.addColorStop(0, "rgba(0,0,0,.5)"); cyl.addColorStop(0.4, "rgba(255,230,160,.14)"); cyl.addColorStop(1, "rgba(0,0,0,.55)");
+          cyl.addColorStop(0, "rgba(0,0,0,.55)"); cyl.addColorStop(0.38, "rgba(255,236,190,.1)"); cyl.addColorStop(0.5, "rgba(0,0,0,0)"); cyl.addColorStop(1, "rgba(0,0,0,.6)");
           c.fillStyle = cyl; c.fillRect(0, 0, N, N);
         }
         // uzak duvarlar için küçültülmüş kopyalar (512 → 256 → 128 → 64)
@@ -6457,6 +6473,21 @@ window.HERO3D = (function () {
           mc.drawImage(mips[mips.length - 1], 0, 0, n, n); mips.push(m);
         }
         return mips;
+      }
+      // Duvar süslerini (boyalı resimler) yaşlandır: soluk, tozlu, yer yer dökülmüş
+      function decorAge(cv, n) {
+        const c = cv.getContext("2d"), W = cv.width, im = c.getImageData(0, 0, W, W), d = im.data;
+        const nz = wallNoise(5501 + n * 37), nz2 = wallNoise(733 + n * 11);
+        for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+          const o = (y * W + x) * 4; if (!d[o + 3]) continue;
+          const f = nz((x / W) * 14, (y / W) * 14, 14), g = nz2((x / W) * 64, (y / W) * 64, 64);
+          const keep = Math.max(0, Math.min(1, (f - 0.3) * 4)) * (0.7 + g * 0.3);
+          const L = (d[o] + d[o + 1] + d[o + 2]) / 3, s = 0.6, k = 0.82 + g * 0.16;
+          d[o] = (L + (d[o] - L) * s) * k; d[o + 1] = (L + (d[o + 1] - L) * s) * k; d[o + 2] = (L + (d[o + 2] - L) * s) * k * 0.95;
+          d[o + 3] = d[o + 3] * keep * 0.85;
+        }
+        c.putImageData(im, 0, 0);
+        return cv;
       }
       // çeşit 0 hemen, diğer çeşitler oyun açıldıktan sonra boşta hazırlanır (açılışı yavaşlatmaz)
       const WALLTEX = [1, 2, 3].map((type) => [buildWallTex(type, 0)]);
@@ -8073,8 +8104,9 @@ window.HERO3D = (function () {
         ];
         const SC_FIN = [
           { d: 8.5, fn: sceneHeart, tx: "Kâhinin maskesi kırıldı. Altında yüz yoktu; yalnızca kum. Kum aşağı doğru akıyordu, bir kalbin attığı yere.", snd: (a) => { a.tone(0, 8.5, 0.06, "sawtooth", 46, 42); for (let i = 0; i < 12; i++) { a.tone(i * 0.7, 0.14, 0.45, "sine", 70, 30); } a.noise(2, 5, 0.06, "bandpass", 700, 1400); } },
-          { d: 7.5, fn: sceneRadio, tx: "[TELSİZ] Kuzgun, sinyal kesildi... hayır. Şimdi senin altından geliyor. Çok altından. Ve adını söylüyor.", snd: (a) => { for (let i = 0; i < 5; i++) a.noise(i * 1.2, 0.5, 0.16, "bandpass", 2500 + i * 300, 1200); a.playWhisper(4.5, 3, 0.07); } },
-          { d: 5.5, fn: sceneChapter("BÖLÜM 3", "DEVAM EDECEK"), tx: "", snd: (a) => { a.tone(0, 5, 0.14, "sawtooth", 44, 40); a.tone(0, 5, 0.5, "sine", 70, 24); } }
+          { d: 7.5, fn: sceneRadio, tx: "[TELSİZ] Kuzgun... Merkez girişi mühürlüyor. Albay emri verdi. Ben bunu istemedim, dinle, aşağıda— [BAĞLANTI KESİLDİ]", snd: (a) => { for (let i = 0; i < 5; i++) a.noise(i * 1.2, 0.5, 0.16, "bandpass", 2500 + i * 300, 1200); a.playWhisper(4.5, 3, 0.07); } },
+          { d: 5, fn: sceneChapter("BAĞLANTI KESİLDİ", "DIŞ DÜNYA · SİNYAL YOK"), tx: "", snd: (a) => { a.noise(0, 4.5, 0.12, "bandpass", 2600, 1400, 0.2); a.tone(0.5, 3.5, 0.06, "sine", 1000, 1000, 0.1); } },
+          { d: 5.5, fn: sceneChapter("BÖLÜM 3", "ÇOCUK KRAL · YAKINDA"), tx: "", snd: (a) => { a.tone(0, 5, 0.14, "sawtooth", 44, 40); a.tone(0, 5, 0.5, "sine", 70, 24); } }
         ];
         const SC = which === "c2" ? SC_C2 : which === "fin" ? SC_FIN : which === "ch2" ? SC_CH2 : which === "ch3" ? SC_CH3 : which === "ch4" ? SC_CH4 : which === "end" ? SC_END : SC_INTRO;
         let idx = -1, t0 = 0, lastTick = 0, raf = 0, ended = false, scVo = null;
@@ -8152,7 +8184,7 @@ window.HERO3D = (function () {
       const ENDING2 = [
         "Sessiz Kâhin yere çöktü. Maskesi ikiye ayrıldı; altında yüz yoktu, yalnızca aşağı doğru akan kum.",
         "Sunakların ışığında tapınağın tabanı göründü: kayaya oyulmuş dev bir göz, kapalı değil. Gözün çevresindeki yazıt tek bir kelimeyle bitiyordu: KAPAK.",
-        "Güvercin'in son mesajı: “Sinyal artık yukarıdan gelmiyor Kuzgun. Altından geliyor. Ve senin sesinle konuşuyor.” — BÖLÜM 3 YAKINDA"
+        "Güvercin'in son mesajı yarıda kaldı: “Kuzgun, Merkez girişi mühürlüyor. Ben bunu istemedim, dinle, aşağıda—” Sonra yalnızca cızırtı. O andan beri telsiz dışarıdan tek bir ses almadı. Yukarıdaki dünya artık yok gibi. — BÖLÜM 3 · ÇOCUK KRAL · YAKINDA"
       ];
       function chapterOneEnd(guest) {
         if (state.mode !== "playing") { setTimeout(() => chapterOneEnd(guest), 800); return; }
@@ -8493,6 +8525,7 @@ window.HERO3D = (function () {
         }
         const d = fcImg.data, hz = horizon * fh / height, T = Math.tan(fov * 0.5), proj = (width * 0.5) / T;
         const fx = Math.cos(p.dir), fy = Math.sin(p.dir), rx = -fy, ry = fx, fl = frameFlicker;
+        const wat = !!(state.mapInfo && state.mapInfo.water);
         for (let y = 0; y < fh; y++) {
           const pr = y + 0.5 - hz, isFloor = pr > 0, a = Math.abs(pr) * (height / fh);
           const perp = a < 0.6 ? 99 : 0.5 * proj / a;
@@ -8500,6 +8533,7 @@ window.HERO3D = (function () {
           let X = p.x + perp * (fx - rx * T), Y = p.y + perp * (fy - ry * T);
           const sx = perp * rx * T * 2 / fw, sy = perp * ry * T * 2 / fw, tex = isFloor ? FLOOR_TEX : CEIL_TEX;
           let o = y * fw * 4;
+          if (isFloor && wat) { waterRow(d, o, fw, X, Y, sx, sy, perp, fac, tl, lm, tex, fx, fy); continue; }
           if (lm) {   // aydınlık salon: uzaklık yerine çanak ışığı belirler
             const dim = (isFloor ? 1 : 0.8) * fl * Math.max(0.6, 1 - perp * 0.025);
             for (let i = 0; i < fw; i++, o += 4, X += sx, Y += sy) {
@@ -8588,8 +8622,77 @@ window.HERO3D = (function () {
         const sh = c.createLinearGradient(0, 0, 0, 256); sh.addColorStop(0, "rgba(10,4,0,.35)"); sh.addColorStop(0.5, "rgba(10,4,0,0)"); sh.addColorStop(1, "rgba(10,4,0,.3)");
         c.fillStyle = sh; c.fillRect(0, 0, 256, 256);
         c.globalCompositeOperation = "source-over";
-        return cv;
+        return decorAge(cv, n);
       });
+
+      // ===== GERÇEKÇİ SU: dalga eğimleri, ışık parıltısı, altında seçilen zemin, duvar ve meşale yansımaları =====
+      let WATER_N = null, _wref = [];
+      function waterNormals() {
+        const n = 64, H = new Float32Array(n * n), NX = new Float32Array(n * n), NY = new Float32Array(n * n);
+        let s = 90731;
+        const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+        const waves = [];
+        for (let k = 0; k < 9; k++) { let i = Math.round((r() - 0.5) * 8), j = Math.round((r() - 0.5) * 8); if (!i && !j) i = 1; waves.push([i, j, r() * 6.28, 0.5 / Math.hypot(i, j)]); }
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          let h = 0; const u = (x / n) * 6.2832, v = (y / n) * 6.2832;
+          for (const [i, j, ph, a] of waves) h += Math.sin(u * i + v * j + ph) * a;
+          H[y * n + x] = h;
+        }
+        let mx = 0;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const i = y * n + x, dx = H[y * n + ((x + 1) & 63)] - H[y * n + ((x + 63) & 63)], dy = H[((y + 1) & 63) * n + x] - H[((y + 63) & 63) * n + x];
+          NX[i] = dx; NY[i] = dy; mx = Math.max(mx, Math.abs(dx), Math.abs(dy));
+        }
+        for (let i = 0; i < n * n; i++) { NX[i] /= mx; NY[i] /= mx; }
+        return [NX, NY];
+      }
+      function waterRow(d, o, fw, X, Y, sx, sy, perp, fac, tl, lm, tex, fx, fy) {
+        const WN = WATER_N || (WATER_N = waterNormals()), NX = WN[0], NY = WN[1], t = performance.now() / 1000, fl = frameFlicker;
+        const clar = Math.exp(-perp * 0.42) * 0.62, a1 = t * 0.09, a2 = t * 0.06, dimP = Math.max(0, 1 - perp * 0.09) * fl;
+        const fres = 1 - Math.exp(-perp * 0.3);   // uzakta su ayna gibi kararır
+        for (let i = 0; i < fw; i++, o += 4, X += sx, Y += sy) {
+          const i1 = (((((Y * 0.5 + a1) * 64) | 0) & 63) << 6) | ((((X * 0.5 + a2) * 64) | 0) & 63);
+          const i2 = (((((Y * 0.85 - a2 * 1.4) * 64) | 0) & 63) << 6) | ((((X * 0.85 + a1 * 0.7) * 64) | 0) & 63);
+          const nx = NX[i1] + NX[i2] * 0.55, ny = NY[i1] + NY[i2] * 0.55;
+          const qx = X + nx * 0.07, qy = Y + ny * 0.07;
+          const ti = (((((qy * 64) | 0) & 63) << 6) | (((qx * 64) | 0) & 63)) << 2;
+          let Lg = fac, warm = 0;
+          if (lm) Lg = lightAt(lm, X, Y) * fl;
+          else if (tl) { const g = lightAt(tl, X, Y) * dimP; if (g > Lg) { warm = Math.min(1, (g - Lg) * 2); Lg = g; } }
+          const tilt = -(nx * fx + ny * fy);   // kameraya dönük dalga yüzü ışığı geri yollar
+          const sp = tilt > 0.15 ? (tilt - 0.15) * (tilt - 0.15) * (2.2 + fres * 4) : 0;
+          const k = Lg * clar * (1 - fres * 0.6);
+          d[o] = tex[ti] * k * 0.62 + 4 + Lg * 9 + sp * Lg * (120 + warm * 170);
+          d[o + 1] = tex[ti + 1] * k * 0.82 + 11 + Lg * 22 + sp * Lg * (150 + warm * 80);
+          d[o + 2] = tex[ti + 2] * k * 0.84 + 13 + Lg * 24 + sp * Lg * (150 - warm * 60);
+          d[o + 3] = 255;
+        }
+      }
+      // ıslak duvar dibi: koyu ıslaklık ve ince su çizgisi
+      const WALL_WET = (() => {
+        const a = document.createElement("canvas"); a.width = 1; a.height = 64;
+        const c = a.getContext("2d"), g = c.createLinearGradient(0, 0, 0, 64);
+        g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.7, "rgba(6,14,12,0)"); g.addColorStop(0.84, "rgba(6,14,12,.38)"); g.addColorStop(0.86, "rgba(150,180,170,.22)"); g.addColorStop(0.875, "rgba(4,10,9,.55)"); g.addColorStop(1, "rgba(4,10,9,.62)");
+        c.fillStyle = g; c.fillRect(0, 0, 1, 64); return a;
+      })();
+      function waterReflect(W, n, sw, height) {
+        const t = performance.now() / 1000;
+        ctx.save(); ctx.scale(1, -1);
+        for (let i = 0; i < n; i++) {
+          const r = W[i]; if (!r || !r[0]) continue;
+          const tex = r[0], tn = tex.width, bot = r[2], lh = r[3]; if (bot >= height || lh < 2) continue;
+          const rh = Math.min(lh, height - bot), sh = (tn * rh) / lh;
+          const wob = Math.sin(t * 1.7 + i * 0.13) * 0.6 + Math.sin(t * 2.9 - i * 0.31) * 0.4;
+          const sxp = Math.max(0, Math.min(tn - 1, r[1] + Math.round(wob * tn * 0.014)));
+          ctx.globalAlpha = Math.min(0.5, 0.46 * r[4] + 0.03);
+          ctx.drawImage(tex, sxp, tn - sh, 1, sh, i * sw, -(bot + rh), sw, rh);
+          if (r[5] > 0.02) {   // meşale alevinin suda uzayan titrek izi
+            ctx.globalAlpha = Math.min(0.55, r[5] * 1.5) * (0.7 + 0.3 * Math.sin(t * 9 + i * 0.7));
+            ctx.fillStyle = "#ff8a2a"; ctx.fillRect(i * sw, -(bot + lh * 0.66), sw, lh * 0.3);
+          }
+        }
+        ctx.restore();
+      }
 
       function renderScene() {
         const width = canvas.width;
@@ -8615,6 +8718,7 @@ window.HERO3D = (function () {
         if (!_zb || _zb.length !== numRays) _zb = new Float32Array(numRays);
         const zBuffer = _zb;
         const projPlaneDist = (width * 0.5) / Math.tan(activeFov * 0.5);
+        const _W = state.mapInfo && state.mapInfo.water ? (_wref.length === numRays ? _wref : (_wref = new Array(numRays).fill(null))) : null;
 
         for (let i = 0; i < numRays; i++) {
           const cameraX = (2 * i) / numRays - 1;
@@ -8693,6 +8797,12 @@ window.HERO3D = (function () {
           const wtx = wallTexFor(wallType, mapX, mapY, lineHeight), wn = wtx.width;
           ctx.drawImage(wtx, Math.min(wn - 1, Math.floor(wallX * wn)), 0, 1, wn,
             i * stripWidth, drawStart, stripWidth, lineHeight);
+          if (_W) {
+            const r = _W[i] || (_W[i] = [null, 0, 0, 0, 0, 0]);
+            r[0] = wtx; r[1] = Math.min(wn - 1, Math.floor(wallX * wn)); r[2] = drawStart + lineHeight; r[3] = lineHeight; r[4] = shade;
+            r[5] = wallType < 3 && (mapX + mapY) % (lit ? 2 : 3) === 0 ? Math.max(0, 0.3 - Math.abs(wallX - 0.5)) * flicker * shade : 0;
+            ctx.drawImage(WALL_WET, 0, 0, 1, 64, i * stripWidth, drawStart, stripWidth, lineHeight);
+          }
           if (wallType < 3 && (mapX + mapY) % 3 !== 0 && (mapX * 5 + mapY * 3) % 3 === 0) {
             ctx.drawImage(DECOR[(mapX * 3 + mapY) % 4], Math.min(255, Math.floor(wallX * 256)), 0, 1, 256,
               i * stripWidth, drawStart, stripWidth, lineHeight);
@@ -8723,6 +8833,7 @@ window.HERO3D = (function () {
           }
         }
 
+        if (_W) { try { waterReflect(_W, numRays, stripWidth, height); } catch (err) { console.warn("su yansıması:", err); } }
         if (state.mapInfo && state.mapInfo.tint) {
           ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.fillStyle = state.mapInfo.tint; ctx.fillRect(0, 0, width, height); ctx.restore();
         }
@@ -12619,7 +12730,7 @@ window.HERO3D = (function () {
             if (statues.length >= 7) break;
             const o = { x: x + 0.5, y: y + 0.5 };
             if (!used.every(([a, b]) => Math.hypot(a - o.x, b - o.y) > 2.2) || !statues.every((s) => dist(s, o) > 3.2)) continue;
-            statues.push(Object.assign(o, { t: "s_statue", mask: statues.length === 3, seenT: 0, unseen: 0, moved: 0, close: 0 }));
+            statues.push(Object.assign(o, { t: "s_statue", face: Math.atan2(P().y - o.y, P().x - o.x) + (r() - 0.5) * 1.4, mask: statues.length === 3, seenT: 0, unseen: 0, moved: 0, close: 0 }));
           }
           objs.push(...statues);
         }
@@ -12884,7 +12995,7 @@ window.HERO3D = (function () {
             if (bx < 0) continue;
             const tgt = { x: bx + 0.5, y: by + 0.5 };
             if (dist(p, tgt) < 2 || statues.some((o) => o !== s && dist(o, tgt) < 1.5) || (facing(p, tgt) < 0.75 && hasLineOfSight(p.x, p.y, tgt.x, tgt.y))) continue;
-            s.x = tgt.x; s.y = tgt.y; s.moved = 1; s.unseen = 3;
+            s.x = tgt.x; s.y = tgt.y; s.moved = 1; s.unseen = 3; s.face = Math.atan2(p.y - s.y, p.x - s.x);
             if (d0 < 9) snd(() => audio.fx(behindPan(s), () => { audio.noise(0, 0.6, 0.12 * (1 - d0 / 10), "lowpass", 260, 90, 0.05); audio.tone(0, 0.5, 0.04, "sawtooth", 46, 40); }));
           }
         }
@@ -12892,18 +13003,9 @@ window.HERO3D = (function () {
         // ---------------- su (Su basmış geçitler) ----------------
         function waterPre(c, w, h, horizon) {
           if (!state.mapInfo || !state.mapInfo.water) return;
-          const t = performance.now() / 1000, p = P(), hh = h - horizon; if (hh <= 2) return;
-          const g = c.createLinearGradient(0, horizon, 0, h); g.addColorStop(0, "rgba(4,10,12,.92)"); g.addColorStop(0.4, "rgba(10,26,30,.78)"); g.addColorStop(1, "rgba(18,40,44,.7)");
-          c.fillStyle = g; c.fillRect(0, horizon, w, hh);
-          c.save(); c.globalCompositeOperation = "lighter";
-          for (let i = 0; i < 26; i++) {
-            const k = (i + ((t * 0.35) % 1)) / 26, y = horizon + hh * k * k, a = 0.08 + 0.17 * k;
-            const ph = t * (1.2 + i * 0.07) + i * 1.7 - p.dir * 3;
-            c.fillStyle = `rgba(120,170,176,${a.toFixed(3)})`;
-            for (let s = 0; s < 3; s++) { const x = ((Math.sin(ph + s * 2.1) * 0.5 + 0.5) * w * 1.2) - w * 0.1; c.fillRect(x, y, w * (0.06 + 0.1 * k), Math.max(1, k * 2)); }
-          }
-          if (p.light) { const r = c.createRadialGradient(w / 2, horizon + hh * 0.55, 4, w / 2, horizon + hh * 0.55, w * 0.32); r.addColorStop(0, "rgba(190,210,200,.16)"); r.addColorStop(1, "rgba(190,210,200,0)"); c.fillStyle = r; c.fillRect(0, horizon, w, hh); }
-          c.restore();
+          const hh = h - horizon; if (hh <= 2) return;
+          const g = c.createLinearGradient(0, horizon, 0, horizon + hh * 0.3); g.addColorStop(0, "rgba(10,22,24,.5)"); g.addColorStop(1, "rgba(10,22,24,0)");
+          c.fillStyle = g; c.fillRect(0, horizon, w, hh * 0.3);
         }
         function waterTick(dt) {
           const p = P();
@@ -13059,7 +13161,7 @@ window.HERO3D = (function () {
           function died() {
             state.enemies.forEach((x) => { if (x.isDecoy) x._dead = true; });
             showToast("☥ SESSİZ KÂHİN SUSTU", 3000);
-            RADIO.send("Kuzgun... düştü. Ama sismograf hâlâ atıyor. Çok aşağıda. Daha önce hiç bu kadar yakın atmamıştı.", 1.2);
+            RADIO.send("Kuzgun... düştü. Ama sismograf hâlâ atıyor, çok aşağıda. Sinyalin zayıflıyor; Merkez'de bir şeyler oluyor, Albay odaya girdi...", 1.2);
             LORE.hint("Sessiz Kâhin düştü. Maskesinin altından kum aktı; kum aşağı doğru akıyordu.");
           }
           function tick() {
@@ -13098,13 +13200,168 @@ window.HERO3D = (function () {
           });
         }
         const IMG = { st: statueImg(false), mk: statueImg(true) };
+        // ---- gerçekçi heykel: taş firavun heykeli bir kez 3B olarak (ışın yürütme) 5 açıdan çizilir, 3 açı aynalanır ----
+        const STW = 160, STH = 320, STU = 2.05;   // görüntü: 2.05 birim boy
+        const STF = [[], []];
+        const ST3 = (() => {
+          const hyp = Math.hypot;
+          const cap = (px, py, pz, ax, ay, az, bx, by, bz, r) => { const bax = bx - ax, bay = by - ay, baz = bz - az, pax = px - ax, pay = py - ay, paz = pz - az; const h = Math.max(0, Math.min(1, (pax * bax + pay * bay + paz * baz) / (bax * bax + bay * bay + baz * baz))); return hyp(pax - bax * h, pay - bay * h, paz - baz * h) - r; };
+          const ell = (px, py, pz, cx, cy, cz, rx, ry, rz) => { const x = (px - cx) / rx, y = (py - cy) / ry, z = (pz - cz) / rz, k0 = hyp(x, y, z), k1 = hyp(x / rx, y / ry, z / rz); return (k0 * (k0 - 1)) / Math.max(1e-6, k1); };
+          const box = (px, py, pz, cx, cy, cz, hx, hy, hz, r) => { const qx = Math.abs(px - cx) - hx + r, qy = Math.abs(py - cy) - hy + r, qz = Math.abs(pz - cz) - hz + r; return hyp(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; };
+          const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+          const h3 = (x, y, z) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+          const n3 = (x, y, z) => {
+            const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z); let u = x - X, v = y - Y, w = z - Z; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+            const a = h3(X, Y, Z), b = h3(X + 1, Y, Z), c = h3(X, Y + 1, Z), d = h3(X + 1, Y + 1, Z), e = h3(X, Y, Z + 1), f = h3(X + 1, Y, Z + 1), g = h3(X, Y + 1, Z + 1), h = h3(X + 1, Y + 1, Z + 1);
+            const l1 = a + (b - a) * u, l2 = c + (d - c) * u, l3 = e + (f - e) * u, l4 = g + (h - g) * u, m1 = l1 + (l2 - l1) * v, m2 = l3 + (l4 - l3) * v; return m1 + (m2 - m1) * w;
+          };
+          // gaz maskesi (maskeli heykel): 1985'ten kalma, taşla kaynaşmış
+          const gas = (x, y, z) => {
+            let d = Math.min(ell(x, y, z, 0, 1.49, 0.095, 0.08, 0.085, 0.055), cap(x, y, z, 0.034, 1.54, 0.115, 0.034, 1.54, 0.15, 0.023), cap(x, y, z, -0.034, 1.54, 0.115, -0.034, 1.54, 0.15, 0.023), cap(x, y, z, 0, 1.45, 0.12, 0, 1.425, 0.205, 0.037));
+            d = Math.max(d, -cap(x, y, z, 0.034, 1.54, 0.146, 0.034, 1.54, 0.2, 0.014), -cap(x, y, z, -0.034, 1.54, 0.146, -0.034, 1.54, 0.2, 0.014), -cap(x, y, z, 0, 1.425, 0.2, 0, 1.425, 0.26, 0.022));
+            return d;
+          };
+          const sdf = (x, y, z, mask) => {
+            let d = box(x, y, z, 0, 0.1, 0, 0.34, 0.1, 0.28, 0.02);   // kaide
+            d = Math.max(d, -(hyp(x - 0.33, y - 0.2, z - 0.27) - 0.07));   // kaidenin kırık köşesi
+            if (y < 1.36) {   // sargılı bacaklar ve gövde
+              let b = ell(x, y, z, 0, 0.66, 0, 0.2, 0.5, 0.15);
+              b = smin(b, ell(x, y, z, 0, 1.02, 0, 0.245, 0.31, 0.165), 0.08);
+              b = smin(b, ell(x, y, z, 0, 0.27, 0.06, 0.15, 0.08, 0.13), 0.05);
+              d = smin(d, b, 0.03);
+            }
+            if (y > 0.92) {
+              let u = ell(x, y, z, 0, 1.24, 0, 0.3, 0.15, 0.16);   // omuzlar
+              const arms = Math.min(
+                cap(x, y, z, 0.27, 1.27, 0, 0.25, 1.07, 0.1, 0.058), cap(x, y, z, 0.25, 1.07, 0.1, -0.05, 1.18, 0.17, 0.05),
+                cap(x, y, z, -0.27, 1.27, 0, -0.25, 1.05, 0.1, 0.058), cap(x, y, z, -0.25, 1.05, 0.1, 0.05, 1.12, 0.175, 0.05),
+                ell(x, y, z, -0.06, 1.185, 0.18, 0.05, 0.056, 0.046), ell(x, y, z, 0.06, 1.125, 0.185, 0.05, 0.056, 0.046));
+              u = smin(u, arms, 0.04);
+              // çoban asası ve harman döveni (göğüste çapraz)
+              u = Math.min(u, cap(x, y, z, -0.06, 1.17, 0.215, -0.17, 1.44, 0.2, 0.013), cap(x, y, z, -0.17, 1.44, 0.2, -0.12, 1.485, 0.205, 0.013));
+              u = Math.min(u, cap(x, y, z, 0.06, 1.11, 0.22, 0.18, 1.42, 0.2, 0.012), cap(x, y, z, 0.18, 1.42, 0.2, 0.24, 1.3, 0.21, 0.009), cap(x, y, z, 0.18, 1.42, 0.2, 0.25, 1.33, 0.17, 0.009), cap(x, y, z, 0.18, 1.42, 0.2, 0.21, 1.29, 0.23, 0.009));
+              if (y > 1.26) {
+                let hd = cap(x, y, z, 0, 1.33, 0, 0, 1.45, 0.01, 0.062);   // boyun
+                let head = ell(x, y, z, 0, 1.535, 0.025, 0.088, 0.11, 0.098);
+                head = smin(head, ell(x, y, z, 0, 1.515, 0.118, 0.016, 0.032, 0.02), 0.012);   // burun
+                head = Math.max(head, -(hyp(x, y - 1.505, z - 0.148) - 0.024));   // kırık burun ucu
+                head = Math.max(head, -Math.min(ell(x, y, z, 0.033, 1.548, 0.112, 0.021, 0.011, 0.016), ell(x, y, z, -0.033, 1.548, 0.112, 0.021, 0.011, 0.016)));   // göz çukurları
+                head = Math.max(head, -cap(x, y, z, -0.021, 1.468, 0.116, 0.021, 1.468, 0.116, 0.0045));   // ağız
+                const nemes = Math.min(smin(ell(x, y, z, 0, 1.585, -0.015, 0.12, 0.098, 0.12), ell(x, y, z, 0, 1.43, -0.045, 0.19, 0.17, 0.085), 0.06), cap(x, y, z, 0, 1.47, -0.105, 0, 1.3, -0.1, 0.028),
+                  box(x, y, z, 0.112, 1.33, 0.06, 0.038, 0.125, 0.02, 0.01), box(x, y, z, -0.112, 1.33, 0.06, 0.038, 0.125, 0.02, 0.01));
+                head = smin(head, nemes, 0.015);
+                head = Math.min(head, cap(x, y, z, 0, 1.445, 0.085, 0, 1.335, 0.1, 0.021));   // takma sakal
+                head = Math.min(head, cap(x, y, z, 0, 1.64, 0.1, 0, 1.685, 0.095, 0.012), ell(x, y, z, 0, 1.665, 0.104, 0.02, 0.026, 0.01));   // ureus
+                if (mask) head = Math.min(head, gas(x, y, z));
+                u = Math.min(u, smin(hd, head, 0.03));
+              }
+              u = Math.max(u, -(hyp(x - 0.3, y - 1.31, z - 0.05) - 0.045));   // omuzdan kopmuş parça
+              d = smin(d, u, 0.03);
+            }
+            if (d < 0.03) d += (n3(x * 22, y * 22, z * 22) - 0.5) * 0.007;   // aşınma
+            return d;
+          };
+          function render(job, rowsN) {
+            const th = (job.k * Math.PI) / 4, cs = Math.cos(th), sn = Math.sin(th), px = job.img.data, pix = STU / STH;
+            const Lx = -0.42, Ly = 0.55, Lz = 0.72;
+            for (let rr = 0; rr < rowsN && job.y < STH; rr++, job.y++) {
+              const v = ((STH - 1 - job.y + 0.5) / STH) * STU;
+              for (let X = 0; X < STW; X++) {
+                const uu = ((X + 0.5 - STW / 2) / STH) * STU, o = (job.y * STW + X) * 4;
+                if (Math.abs(uu) > 0.47 || v > 1.75) { px[o + 3] = 0; continue; }
+                let zc = 0.5, dmin = 9, hit = false, x = 0, z = 0;
+                for (let s = 0; s < 64 && zc > -0.5; s++) {
+                  x = uu * cs + zc * sn; z = -uu * sn + zc * cs;
+                  const d = sdf(x, v, z, job.m);
+                  if (d < dmin) dmin = d;
+                  if (d < 0.0012) { hit = true; break; }
+                  zc -= Math.max(d * 0.85, 0.0015);
+                }
+                if (!hit) {   // kenar yumuşatma
+                  if (dmin < pix * 0.8) { const a = 1 - dmin / (pix * 0.8); px[o] = 46; px[o + 1] = 42; px[o + 2] = 36; px[o + 3] = a * 200; } else px[o + 3] = 0;
+                  continue;
+                }
+                const y = v, e = 0.0025;
+                let nx = sdf(x + e, y, z, job.m) - sdf(x - e, y, z, job.m), ny = sdf(x, y + e, z, job.m) - sdf(x, y - e, z, job.m), nz = sdf(x, y, z + e, job.m) - sdf(x, y, z - e, job.m);
+                const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+                let ao = 0;
+                for (let k = 1; k <= 4; k++) { const hh = 0.012 * k * k; ao += (hh - sdf(x + nx * hh, y + ny * hh, z + nz * hh, job.m)) / (k * k); }
+                ao = Math.max(0.25, Math.min(1, 1 - ao * 9));
+                // görüntü uzayında normal
+                const vx = nx * cs - nz * sn, vz = nx * sn + nz * cs;
+                const dif = Math.max(0, vx * Lx + ny * Ly + vz * Lz), sky = 0.5 + 0.5 * ny, rim = Math.pow(Math.max(0, 1 - vz), 3) * 0.18;
+                // taş rengi: kireçtaşı, lekeler, çatlaklar, dipte kir
+                const mo = n3(x * 6, y * 6, z * 6), fi = n3(x * 38, y * 38, z * 38);
+                let ar = 0.68, ag = 0.62, ab = 0.51;
+                const tone = (0.82 + mo * 0.32) * (0.9 + fi * 0.18) * (y < 0.4 ? 0.72 + (y / 0.4) * 0.28 : 1);
+                ar *= tone; ag *= tone; ab *= tone;
+                if (Math.abs(n3(x * 6 + 3, y * 6, z * 6) - 0.5) < 0.008 && n3(x * 2.2 + 7, y * 2.2, z * 2.2) > 0.6) { ar *= 0.4; ag *= 0.4; ab *= 0.4; }   // çatlak
+                if (z > 0.06 && Math.abs(x) < 0.042 && y > 0.32 && y < 0.98) {   // önde dikey yazıt şeridi
+                  const gy = Math.floor((y - 0.32) / 0.052), gx = x < 0 ? 0 : 1, cell = h3(gy, gx, 77), fy = ((y - 0.32) / 0.052) % 1, fx = (Math.abs(x) / 0.042);
+                  if (Math.abs(x) < 0.003 || (cell > 0.35 && fy > 0.18 && fy < 0.82 && fx > 0.2 && fx < 0.85 && h3(gy, gx, Math.floor(fy * 4) * 3 + Math.floor(fx * 3)) > 0.45)) { ar *= 0.55; ag *= 0.55; ab *= 0.55; }
+                }
+                const face = z > 0.06 && Math.abs(x) < 0.075 && y < 1.62;
+                if (y > 1.27 && y < 1.69 && !face && Math.sin(y * 115) > 0.25 && n3(x * 11, y * 11, z * 11) > 0.42) { ar = ar * 0.65 + 0.07; ag = ag * 0.65 + 0.1; ab = ab * 0.65 + 0.16; }   // başlıkta solmuş mavi çizgiler
+                if (job.m && gas(x, y, z) < 0.004) { ar = 0.17; ag = 0.17; ab = 0.15; }   // maske: kararmış lastik
+                const li = (0.1 + 0.92 * dif + 0.16 * sky) * ao + rim;
+                const sp = Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 18) * 0.05;
+                px[o] = Math.min(255, (ar * li + sp) * 255); px[o + 1] = Math.min(255, (ag * li + sp) * 255); px[o + 2] = Math.min(255, (ab * li + sp) * 255); px[o + 3] = 255;
+              }
+            }
+          }
+          function build() {
+            const jobs = [];
+            for (const m of [0, 1]) for (let k = 0; k <= 4; k++) jobs.push([m, k]);
+            let cur = null;
+            const step = () => {
+              const t0 = performance.now();
+              while (performance.now() - t0 < 12) {
+                if (!cur) {
+                  const j = jobs.shift(); if (!j) return;
+                  const cv = document.createElement("canvas"); cv.width = STW; cv.height = STH;
+                  cur = { m: j[0], k: j[1], cv, cx: cv.getContext("2d"), y: 0 }; cur.img = cur.cx.createImageData(STW, STH);
+                }
+                render(cur, 2);
+                if (cur.y >= STH) { cur.cx.putImageData(cur.img, 0, 0); STF[cur.m][cur.k] = cur.cv; cur = null; }
+              }
+              setTimeout(step, 30);
+            };
+            setTimeout(step, 6000);
+          }
+          return { build };
+        })();
+        ST3.build();
+        // bakış açısına göre kare: 0 ön, 4 arka; 5-7 aynalı
+        const stScr = document.createElement("canvas"); stScr.width = STW; stScr.height = STH; const stSc = stScr.getContext("2d");
+        function statueFrame(o) {
+          const p = P(); let a = Math.atan2(p.y - o.y, p.x - o.x) - (o.face || 0);
+          a = ((a % TAU) + TAU) % TAU;
+          const k = Math.round(a / (Math.PI / 4)) % 8, src = k <= 4 ? k : 8 - k, img = STF[o.mask ? 1 : 0][src];
+          return img ? { img, flip: k > 4 } : null;
+        }
+        function statueLight(o, dd) {
+          const mi = state.mapInfo, fl = frameFlicker;
+          if (mi && mi.lit) return Math.min(1, lightAt(lightMap(mi), o.x, o.y) * fl);
+          return Math.max(0.03, Math.min(1, (0.95 - dd * 0.17) * fl), mi ? lightAt(ATMOS.pools(mi), o.x, o.y) * fl * Math.max(0, 1 - dd * 0.09) : 0);
+        }
+
         function drawObj(c, o, sx, horizon, size) {
           const fl = horizon + size * 0.5, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 380);
           c.save(); c.lineWidth = Math.max(1, size * 0.006);
           if (o.t === "s_statue") {
-            const img = o.mask ? IMG.mk : IMG.st, h = size * 1.02, w = h * 0.5, sh = Math.min(0.72, Math.max(0, (dist(P(), o) - 2) * 0.07));
-            c.drawImage(img, sx - w / 2, fl - h, w, h);
-            if (sh > 0) { c.fillStyle = `rgba(4,3,2,${sh.toFixed(2)})`; c.fillRect(sx - w / 2, fl - h, w, h * 0.88); }
+            const fr = statueFrame(o);
+            if (fr) {
+              const h = size * 1.15, w = (h * STW) / STH, li = statueLight(o, dist(P(), o));
+              stSc.setTransform(1, 0, 0, 1, 0, 0); stSc.globalCompositeOperation = "source-over"; stSc.clearRect(0, 0, STW, STH);
+              if (fr.flip) stSc.setTransform(-1, 0, 0, 1, STW, 0);
+              stSc.drawImage(fr.img, 0, 0); stSc.setTransform(1, 0, 0, 1, 0, 0);
+              if (li < 0.99) { stSc.globalCompositeOperation = "source-atop"; stSc.fillStyle = `rgba(3,2,1,${(1 - li).toFixed(3)})`; stSc.fillRect(0, 0, STW, STH); }
+              c.imageSmoothingEnabled = true; c.drawImage(stScr, sx - w / 2, fl - h, w, h);
+            } else {
+              const img = o.mask ? IMG.mk : IMG.st, h = size * 1.02, w = h * 0.5, sh = Math.min(0.72, Math.max(0, (dist(P(), o) - 2) * 0.07));
+              c.drawImage(img, sx - w / 2, fl - h, w, h);
+              if (sh > 0) { c.fillStyle = `rgba(4,3,2,${sh.toFixed(2)})`; c.fillRect(sx - w / 2, fl - h, w, h * 0.88); }
+            }
             o.seenT = performance.now();
           } else if (o.t === "s_tape") {
             c.fillStyle = "#1c1a16"; c.fillRect(sx - size * 0.1, fl - size * 0.08, size * 0.2, size * 0.08);
