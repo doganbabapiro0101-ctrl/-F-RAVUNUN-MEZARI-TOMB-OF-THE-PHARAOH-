@@ -6613,6 +6613,9 @@ window.HERO3D = (function () {
             if (o.throne) stripes(-9, -10, -7, 0, 4, BLU, RED);
             F("M-5 -16 L6 -16 L6 -13 L-5 -13 Z", sk); F("M4.2 -15.4 L7 -15.4 L7.6 -1.4 L10.4 0 L4.8 0 L4.8 -1.6 Z", sk);
             if (o.fem || o.mummy) F("M-5.4 -16.6 L7.4 -16.6 L8 -1.6 L4.4 -1.6 L4.4 -12.6 L-5.4 -12.6 Z", o.mummy ? LIN : "rgba(238,230,208,.9)");
+          } else if (o.wrap) {
+            F("M-6 -37 L6 -37 L5 -24 L4.6 -2.4 L7 0 L-4 0 L-4.8 -2.4 L-5.2 -24 Z", LIN);
+            for (let k = 0; k < 9; k++) L(`M-4.8 ${-30 + k * 3.2} L4.8 ${-31 + k * 3.2}`, "rgba(150,140,120,.55)", 0.3);
           } else {
             F("M-2.5 -24 L0.5 -24 L-4.5 -1.5 L-2 0 L-8.5 0 L-7.5 -1.5 Z", sk);
             F("M-0.5 -24 L2.5 -24 L6.5 -1.5 L9.5 0 L3.5 0 L4 -1.5 Z", sk);
@@ -6622,11 +6625,18 @@ window.HERO3D = (function () {
           if (o.fem) { F("M-5.2 -37 L5.2 -37 L3.8 -25 L-3.8 -25 Z", sk); F("M4 -34.5 Q6.6 -33 4.3 -31.4 Z", sk, 0.3); }
           else F("M-6.6 -37 L6.6 -37 L4.6 -26 L-4.6 -26 Z", o.mummy ? LIN : sk);
           // giysi
-          if (!o.kneel && !o.sit) {
+          if (!o.kneel && !o.sit && !o.wrap) {
             if (o.fem) F("M-4.2 -33 L4.6 -33 L4.8 -24 L5.6 -1.5 L-4.8 -1.5 L-4 -24 Z", o.dress || "rgba(238,230,208,.82)");
             else {
-              F("M-4.6 -26.5 L4.6 -26.5 L6.4 -12.5 L-5.2 -12.5 Z", LIN); L("M1 -26 L5.6 -13.5", "rgba(150,140,120,.8)", 0.4);
+              if (o.scale) {   // pul desenli uzun etek (Horus)
+                F("M-4.8 -27 L4.8 -27 L5.8 -8 L-4.6 -8 Z", GLD);
+                let rw = 0;
+                for (let yy = -25.5; yy < -8.5; yy += 1.6, rw++) for (let xx = -4.2 + (rw % 2 ? 0.7 : 0); xx < 5.2; xx += 1.4) L(`M${xx - 0.6} ${yy} Q${xx} ${yy + 1} ${xx + 0.6} ${yy}`, "rgba(120,60,20,.75)", 0.22);
+                F("M-4.6 -9 L5.8 -9 L5.9 -7.6 L-4.6 -7.6 Z", BLU, 0.25);
+              } else F("M-4.6 -26.5 L4.6 -26.5 L6.4 -12.5 L-5.2 -12.5 Z", LIN);
+              L("M1 -26 L5.6 -13.5", "rgba(150,140,120,.8)", 0.4);
               F("M-4.8 -27.4 L4.8 -27.4 L4.7 -25.8 L-4.7 -25.8 Z", o.belt || GLD, 0.3);
+              if (o.robe) { F("M-6.6 -37 L6.8 -37 L9.4 -1.6 L-8.4 -1.6 Z", "rgba(244,240,228,.5)", 0.35); for (let k = 0; k < 6; k++) L(`M${-3 + k * 1.6} -24 L${-6 + k * 3} -2`, "rgba(170,160,140,.45)", 0.25); F("M-3 -27 L3 -27 L4 -9 L-3.4 -9 Z", BLU, 0.3); stripes(-3, -25, 4, -10, 7, RED, BLU); }
               if (o.apron) { F("M-1.4 -26 L1.6 -26 L2.2 -14 L-1.6 -14 Z", GLD, 0.3); stripes(-1.4, -24, 1.6, -15, 5, BLU, GLD); }
             }
           } else if (o.sit && !o.fem && !o.mummy) F("M-5 -17 L6.6 -17 L7 -12.6 L-5 -12.6 Z", LIN);
@@ -6653,6 +6663,8 @@ window.HERO3D = (function () {
           if (o.crown === "white") F("M-3 -47 Q-3.6 -55 -1 -58.4 Q0 -61 1.2 -58.4 Q3.8 -55 3.6 -47 Z", "#efe9da");
           if (o.crown === "atef") { F("M-3 -47 Q-3.6 -55 -1 -58.4 Q0 -61 1.2 -58.4 Q3.8 -55 3.6 -47 Z", "#efe9da"); F("M-5.4 -48 Q-6 -55 -4.4 -59 L-3.2 -49 Z", "#efe9da"); F("M6 -48 Q6.8 -55 5.2 -59 L4.2 -49 Z", "#efe9da"); }
           if (o.crown === "blue") { F("M-3.4 -46 Q-3.8 -55 1 -55.6 Q5.2 -54.2 4.6 -46 Z", BLU); for (let k = 0; k < 6; k++) C(-1.6 + (k % 3) * 2, -52 + ((k / 3) | 0) * 2.6, 0.35, GLD, 0); }
+          if (o.crown === "nemes") { F("M-4.6 -47 Q-4.6 -50.6 0.6 -50.6 Q5 -50.4 4.8 -47 L2.4 -46.4 L2.2 -41 L3.6 -35.6 L-0.6 -35.6 L-1 -40.6 L-4.8 -40 Z", GLD); stripes(-4.6, -50, 2.2, -36.6, 9, BLU, GLD); C(4.2, -49.4, 0.8, GLD); }
+          if (o.hathor) { L("M-4 -51.6 Q-7 -56 -3.6 -61 M5 -51.6 Q8 -56 4.6 -61", BLK, 1.1); C(0.5, -55.6, 4.4, "#d8a53a"); F("M-3.6 -50.6 H4.6 V-49 H-3.6 Z", GLD, 0.3); }
           if (o.disk) { C(0.6, -54.6, 4.2, "#c8361e"); L("M3.4 -51.6 Q5.6 -50.4 4.8 -48.6", GLD, 0.8); }
           if (o.feather) F("M-1.6 -48 Q-2.6 -56.4 -0.6 -60.4 Q0.8 -55.4 0.2 -48 Z", "#efe9da");
           // ön kol ve taşınan şey
@@ -6663,15 +6675,21 @@ window.HERO3D = (function () {
             if (o.carry === "lotus") { L("M14.6 -33 L17 -41", GRN, 0.7); F("M17 -41 Q14.6 -44 15.6 -46.4 Q16.8 -44.4 17.2 -46.8 Q17.8 -44.4 19 -46.4 Q19.6 -43.6 17 -41 Z", "#e8e0c8", 0.35); }
             else if (o.carry === "jar") F("M13 -33 Q12 -37 13.6 -38.6 L16.4 -38.6 Q18 -37 17 -33 Q16 -31.4 14 -31.4 Z", RED);
             else if (o.carry === "ankh") L("M15 -36 C12.6 -37 13 -40.4 15 -40.4 C17 -40.4 17.4 -37 15 -36 Z M15 -36 V-30.6 M12.8 -35.4 H17.2", GLD, 0.9);
-            else F("M12.6 -33.6 Q12.6 -37.6 15.6 -37.6 Q18.6 -37.6 18.6 -33.6 Z", "#c88a3a");
+            else if (o.carry !== "none") F("M12.6 -33.6 Q12.6 -37.6 15.6 -37.6 Q18.6 -37.6 18.6 -33.6 Z", "#c88a3a");
           } else if (pose === "staff") {
             L("M5.4 -35.6 L8 -29 L11.4 -31.2", sk, 2.3);
             if (o.was) { L("M12 -50 L12 0", GLD, 0.9); L("M12 -50 L14.6 -52 L13.6 -49", GLD, 0.9); L("M12 0 L10.8 1.6 M12 0 L13.2 1.6", GLD, 0.7); }
             else L("M12 -46 L12 0", "#5a3a1c", 1);
           } else if (pose === "raise") L("M5.4 -35.6 L10 -40.4 L13.6 -46.6", sk, 2.3);
+          else if (pose === "tray") {
+            L("M-5 -35 L3 -35.6 L8.6 -37.8", sk, 2.1); L("M5.4 -35.6 L10.6 -34.6 L12.6 -37.8", sk, 2.3);
+            F("M7 -38.4 H19 V-37 H7 Z", GLD); F("M8 -38.4 Q8 -43.4 13 -43.8 Q18 -43.4 18 -38.4 Z", GRN); C(10.6, -40.8, 1.6, RED); C(13.4, -42.2, 1.7, "#e0b040"); C(15.8, -40.6, 1.5, RED);
+            for (let k = 0; k < 7; k++) L(`M13 -43.8 L${7.4 + k * 1.9} -48.4`, "#3a7a4a", 0.35);
+          }
           else if (pose === "head") { L("M5 -35.6 L7.4 -44 L5.6 -49.4", sk, 2.2); F("M-5.4 -49.6 L6.4 -49.6 Q6 -54.4 0.5 -54.4 Q-5 -54.4 -5.4 -49.6 Z", "#b07a34"); stripes(-5, -53.6, 6, -50, 3, "#8a5a24", "#b07a34"); }
           else if (pose === "crook") { L("M-1 -33.6 L2.6 -45.6 Q3.4 -48 1.6 -48.4", GLD, 1.0); L("M2.6 -33.6 L-1.6 -44.6 M-1.6 -44.6 L-3.2 -40.6 M-1.6 -44.6 L-2.4 -40.2", "#2f5d9a", 0.9); F("M-1.6 -35.4 L4.6 -35.4 L4.6 -31.6 L-1.6 -31.6 Z", o.mummy ? LIN : sk, 0.3); }
           else if (pose === "write") { L("M5.4 -35.6 L9 -31 L13 -33.4", sk, 2.2); F("M10.6 -30.6 L17.4 -30.6 L17 -28.4 L11 -28.4 Z", "#e8dcb8", 0.3); L("M13.4 -33.4 L15 -36.6", BLK, 0.5); }
+          if (h > 70 && pose !== "crook" && pose !== "tray") C(pose === "walk" ? 7.6 : pose === "staff" ? 11 : 12.6, pose === "walk" ? -23.4 : pose === "staff" ? -31.2 : -32.4, 0.9, GLD, 0.2);
           c.restore();
         }
         function cow(x, fy, s, dir, spots) {
@@ -6856,7 +6874,69 @@ window.HERO3D = (function () {
           }
           ground(g2);
         }
-        const THEMES = [nile, gods, harvest];
+        function falconFly(x, y, s) {
+          c.save(); c.translate(x, y); c.scale(s, s);
+          for (const sd of [-1, 1]) for (let k = 0; k < 4; k++) F(`M${sd * 2} ${-1 + k} Q${sd * 10} ${-8 + k * 2} ${sd * (17 - k * 2.5)} ${-6 + k * 3.4} L${sd * (15 - k * 2.5)} ${-4 + k * 3.4} Q${sd * 8} ${-3 + k * 2} ${sd * 2} ${1 + k}`, [BLU, GRN, RED, GLD][k], 0.3);
+          F("M-2.4 -2 Q-2.4 -6.4 0 -6.4 Q2.4 -6.4 2.4 -2 L2 6 L0 9 L-2 6 Z", "#8a6430"); F("M0 -6.4 Q2.6 -6.4 3 -4.6 L1.6 -4.2 Z", BLK, 0.2);
+          c.restore();
+        }
+        function cartouche(x, y, w, h, rnd) {
+          F(`M${x - w / 2 + 2} ${y} H${x + w / 2 - 2} Q${x + w / 2} ${y} ${x + w / 2} ${y + 2} V${y + h - 2} Q${x + w / 2} ${y + h} ${x + w / 2 - 2} ${y + h} H${x - w / 2 + 2} Q${x - w / 2} ${y + h} ${x - w / 2} ${y + h - 2} V${y + 2} Q${x - w / 2} ${y} ${x - w / 2 + 2} ${y} Z`, "#e8b84a", 0.5);
+          F(`M${x - w / 2} ${y + h + 0.4} H${x + w / 2} V${y + h + 1.4} H${x - w / 2} Z`, BLK, 0);
+          let yy = y + 2; while (yy < y + h - 3) { const sz = w * 0.7, gi = (rnd() * HG.length) | 0; hglyph(c, gi, x, yy + sz / 2, sz, "paint", gi % 2 ? RED : BLU); yy += sz + 0.8; }
+        }
+        function textCols(x0, x1, y0, y1, rnd, cart) {   // yan yana yazı sütunları, arada kartuş
+          const w = 6.4; let k = 0;
+          for (let x = x0 + w / 2; x < x1 - w / 2; x += w, k++) {
+            if (cart && k % 4 === 2) { L(`M${x - w / 2} ${y0} V${y1} M${x + w / 2} ${y0} V${y1}`, "rgba(40,30,20,.7)", 0.35); cartouche(x, y0 + 4, w - 1.6, Math.min(24, y1 - y0 - 8), rnd); }
+            else textCol(x, y0, y1, w, rnd);
+          }
+        }
+        function royal(rnd) {   // Kral ve Horus: altın zemin, duvar boyu figürler
+          frieze(0, 4);
+          const g = 118;
+          textCols(4, 40, 8, 62, rnd, 1);
+          person(66, g, 84, 1, { crown: "blue", robe: 1, pose: "offer", carry: "none", beard: 1 });
+          textCols(84, 104, 10, 46, rnd, 0); ankh(94, 62, 1.6); L("M98 30 L98 100", GLD, 1.1); L("M98 30 L101 27.6 L100.2 31", GLD, 1.1);
+          person(124, g, 84, -1, { head: "falcon", disk: 1, scale: 1, pose: "walk" });
+          textCols(142, 186, 8, 76, rnd, 1);
+          eyeH(164, 92, 1.4);
+          person(236, g, 84, 1, { sit: 1, throne: 1, fem: 1, hathor: 1, pose: "offer", carry: "ankh", dress: "rgba(180,50,36,.86)" });
+          textCols(256, 276, 10, 50, rnd, 0);
+          person(296, g, 84, -1, { crown: "nemes", pose: "tray", scale: 1, beard: 1 });
+          textCols(314, 350, 8, 70, rnd, 1);
+          person(378, g, 84, 1, { head: "jackal", pose: "staff", was: 1, apron: 1 });
+          person(414, g, 84, -1, { crown: "white", robe: 1, pose: "raise", beard: 1 });
+          textCols(432, 508, 8, 60, rnd, 1); scarab(470, 84, 1.3);
+          ground(g); F("M0 119.6 H512 V128 H0 Z", "#3a6aa8", 0);
+          for (let x = 0; x < 512; x += 4) L(`M${x} 124 l1 -1.6 l1 1.6 l1 -1.6 l1 1.6`, "rgba(16,24,40,.7)", 0.4);
+        }
+        function papyrusScroll(rnd) {   // papirüs zemin, yıldızlı lacivert kuşak
+          for (let y = 0; y < 128; y += 1.3) L(`M0 ${y} H512`, `rgba(120,90,40,${(0.04 + rnd() * 0.05).toFixed(3)})`, 0.3);
+          for (let x = 0; x < 512; x += 1.7) L(`M${x} 0 V128`, `rgba(120,90,40,${(0.02 + rnd() * 0.04).toFixed(3)})`, 0.3);
+          F("M0 0 H512 V8 H0 Z", "#1f3a6a", 0);
+          for (let x = 12; x < 512; x += 28) L(`M${x} 1.6 L${x} 6.4 M${x - 2.4} 4 H${x + 2.4} M${x - 1.7} 2.3 L${x + 1.7} 5.7 M${x + 1.7} 2.3 L${x - 1.7} 5.7`, GLD, 0.6);
+          const g = 118;
+          for (const x of [128, 256, 384]) L(`M${x} 8 V${g}`, "rgba(40,30,20,.6)", 0.5);
+          textCols(4, 30, 10, 70, rnd, 1);
+          person(46, g, 86, 1, { wrap: 1, mummy: 1, skin: SK.g, crown: "atef", pose: "crook", beard: 1 });
+          { const x = 74; F(`M${x - 2} ${g} L${x + 2} ${g} L${x + 1.4} ${g - 30} L${x - 1.4} ${g - 30} Z`, "#c8962e"); F(`M${x - 5} ${g - 30} H${x + 5} V${g - 32} H${x - 5} Z`, "#c8962e"); papyrus(x, g - 32, 0.7, 7, rnd); }
+          person(104, g, 86, -1, { head: "ibis", pose: "staff", apron: 1 });
+          textCols(54, 96, 10, 40, rnd, 1);
+          textCols(132, 170, 10, 76, rnd, 1);
+          person(190, g, 86, 1, { sit: 1, throne: 1, fem: 1, hathor: 1, pose: "offer", carry: "ankh", dress: "rgba(236,228,206,.9)" });
+          person(234, g, 86, -1, { crown: "nemes", pose: "tray", beard: 1 });
+          falconFly(212, 15, 0.85);
+          textCols(262, 300, 10, 64, rnd, 1);
+          person(318, g, 86, 1, { head: "jackal", pose: "offer", carry: "ankh", apron: 1 });
+          ankh(344, 70, 1.4); eyeH(350, 30, 1.0);
+          person(370, g, 86, -1, { fem: 1, feather: 1, pose: "raise", dress: "rgba(230,222,200,.85)" });
+          textCols(390, 420, 10, 70, rnd, 1);
+          person(444, g, 86, 1, { head: "falcon", disk: 1, scale: 1, pose: "staff", was: 1 });
+          person(482, g, 86, -1, { crown: "white", robe: 1, pose: "raise", beard: 1 });
+          ground(g); F("M0 119.6 H512 V128 H0 Z", "#8a5a2a", 0);
+        }
+        const THEMES = [nile, gods, harvest, royal, papyrusScroll];
         return {
           n: THEMES.length,
           draw(ctx, theme, seed) { c = ctx; let s = seed >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; THEMES[theme](rnd); c = null; }
@@ -6867,7 +6947,7 @@ window.HERO3D = (function () {
         const S = 128, N = WALL_N, K = N / S, t = document.createElement("canvas"); t.width = t.height = N;
         const pcv = document.createElement("canvas"); pcv.width = pcv.height = N; const pc = pcv.getContext("2d");
         pc.scale(K, K); pc.translate(-seg * S, 0);
-        pc.fillStyle = ["#c98d52", "#d9b37a", "#cfa063"][theme]; pc.fillRect(seg * S - 1, -1, S + 2, S + 2);
+        pc.fillStyle = ["#c98d52", "#d9b37a", "#cfa063", "#dcb256", "#e6d2a0"][theme]; pc.fillRect(seg * S - 1, -1, S + 2, S + 2);
         MURAL.draw(pc, theme, 7331 + theme * 977);
         const pd = pc.getImageData(0, 0, N, N).data;
         // sıva çatlakları (tüm resim için aynı tohum, parçalar birbirine uyar)
