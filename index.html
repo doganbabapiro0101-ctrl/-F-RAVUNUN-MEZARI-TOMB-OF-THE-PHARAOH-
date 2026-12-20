@@ -13292,20 +13292,33 @@ window.HERO3D = (function () {
                 const dif = Math.max(0, vx * Lx + ny * Ly + vz * Lz), sky = 0.5 + 0.5 * ny, rim = Math.pow(Math.max(0, 1 - vz), 3) * 0.18;
                 // taş rengi: kireçtaşı, lekeler, çatlaklar, dipte kir
                 const mo = n3(x * 6, y * 6, z * 6), fi = n3(x * 38, y * 38, z * 38);
-                let ar = 0.68, ag = 0.62, ab = 0.51;
+                let ar = 0.86, ag = 0.67, ab = 0.36, gold = 0;   // sarı kumtaşı
+                if (y < 0.205) { ar = 0.6; ag = 0.47; ab = 0.3; }   // kaide
                 const tone = (0.82 + mo * 0.32) * (0.9 + fi * 0.18) * (y < 0.4 ? 0.72 + (y / 0.4) * 0.28 : 1);
                 ar *= tone; ag *= tone; ab *= tone;
                 if (Math.abs(n3(x * 6 + 3, y * 6, z * 6) - 0.5) < 0.008 && n3(x * 2.2 + 7, y * 2.2, z * 2.2) > 0.6) { ar *= 0.4; ag *= 0.4; ab *= 0.4; }   // çatlak
                 if (z > 0.06 && Math.abs(x) < 0.042 && y > 0.32 && y < 0.98) {   // önde dikey yazıt şeridi
                   const gy = Math.floor((y - 0.32) / 0.052), gx = x < 0 ? 0 : 1, cell = h3(gy, gx, 77), fy = ((y - 0.32) / 0.052) % 1, fx = (Math.abs(x) / 0.042);
-                  if (Math.abs(x) < 0.003 || (cell > 0.35 && fy > 0.18 && fy < 0.82 && fx > 0.2 && fx < 0.85 && h3(gy, gx, Math.floor(fy * 4) * 3 + Math.floor(fx * 3)) > 0.45)) { ar *= 0.55; ag *= 0.55; ab *= 0.55; }
+                  if (Math.abs(x) < 0.003 || (cell > 0.35 && fy > 0.18 && fy < 0.82 && fx > 0.2 && fx < 0.85 && h3(gy, gx, Math.floor(fy * 4) * 3 + Math.floor(fx * 3)) > 0.45)) { ar = 0.14; ag = 0.24; ab = 0.5; }   // yazıtlar lacivert boyalı
                 }
                 const face = z > 0.06 && Math.abs(x) < 0.075 && y < 1.62;
-                if (y > 1.27 && y < 1.69 && !face && Math.sin(y * 115) > 0.25 && n3(x * 11, y * 11, z * 11) > 0.42) { ar = ar * 0.65 + 0.07; ag = ag * 0.65 + 0.1; ab = ab * 0.65 + 0.16; }   // başlıkta solmuş mavi çizgiler
+                const paintOk = n3(x * 14 + 5, y * 14, z * 14) > 0.27, PS = (r, g, b, gl) => { if (!paintOk) return; const k = 0.82 + mo * 0.25; ar = r * k; ag = g * k; ab = b * k; gold = gl || 0; };
+                const onHead = y > 1.25 && y < 1.71;
+                if (onHead && !face) PS(...(Math.sin(y * 115) > 0 ? [0.92, 0.7, 0.2, 1] : [0.12, 0.22, 0.52, 0]));   // altın-lacivert çizgili başlık
+                if (face && y > 1.4) { ar = 0.88; ag = 0.6; ab = 0.28; if (Math.min(Math.hypot((x - 0.033) / 1.7, y - 1.549), Math.hypot((x + 0.033) / 1.7, y - 1.549)) < 0.0115) { ar = 0.07; ag = 0.06; ab = 0.06; } }   // aşı boyalı yüz, sürmeli gözler
+                if (y < 1.45 && y > 1.32 && Math.abs(x) < 0.03 && z > 0.07) PS(0.12, 0.2, 0.45);   // sakal
+                if (y > 1.2 && y < 1.37 && z > 0.04 && !face) {   // göğüste geniş gerdanlık
+                  const rr = Math.hypot(x, (y - 1.4) * 1.3);
+                  if (rr > 0.1 && rr < 0.24) { const band = Math.floor((rr - 0.1) / 0.028); PS(...[[0.12, 0.24, 0.55, 0], [0.66, 0.16, 0.1, 0], [0.92, 0.7, 0.2, 1], [0.1, 0.42, 0.36, 0], [0.92, 0.7, 0.2, 1]][band % 5]); }
+                }
+                {   // asa, harman döveni ve ureus: altın, lacivert halkalı
+                  const dg = Math.min(cap(x, y, z, -0.06, 1.17, 0.215, -0.17, 1.44, 0.2, 0.013), cap(x, y, z, -0.17, 1.44, 0.2, -0.12, 1.485, 0.205, 0.013), cap(x, y, z, 0.06, 1.11, 0.22, 0.18, 1.42, 0.2, 0.012), cap(x, y, z, 0.18, 1.42, 0.2, 0.24, 1.3, 0.21, 0.009), cap(x, y, z, 0.18, 1.42, 0.2, 0.25, 1.33, 0.17, 0.009), cap(x, y, z, 0.18, 1.42, 0.2, 0.21, 1.29, 0.23, 0.009), cap(x, y, z, 0, 1.64, 0.1, 0, 1.685, 0.095, 0.012));
+                  if (dg < 0.006) { if (Math.sin(y * 160) > 0.55) { ar = 0.12; ag = 0.22; ab = 0.52; gold = 0; } else { ar = 0.95; ag = 0.74; ab = 0.24; gold = 1; } }
+                }
                 if (job.m && gas(x, y, z) < 0.004) { ar = 0.17; ag = 0.17; ab = 0.15; }   // maske: kararmış lastik
                 const li = (0.1 + 0.92 * dif + 0.16 * sky) * ao + rim;
-                const sp = Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 18) * 0.05;
-                px[o] = Math.min(255, (ar * li + sp) * 255); px[o + 1] = Math.min(255, (ag * li + sp) * 255); px[o + 2] = Math.min(255, (ab * li + sp) * 255); px[o + 3] = 255;
+                const sp = gold ? Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 8) * 0.45 : Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 18) * 0.05;
+                px[o] = Math.min(255, (ar * li + sp) * 255); px[o + 1] = Math.min(255, (ag * li + sp * 0.85) * 255); px[o + 2] = Math.min(255, (ab * li + sp * 0.5) * 255); px[o + 3] = 255;
               }
             }
           }
