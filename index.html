@@ -2092,6 +2092,57 @@ window.E3D = (function () {
   let R, S, cam, amb, torch, wallTex, wallData, wallN = 0, W = 0, H = 0;
   const U = { uWall: { value: null }, uRes: { value: new THREE.Vector2(1, 1) } };
   const pool = new Map(), texCache = {};
+  // ---- OPTİMİZASYON: görüş konisi + duvar arkası ayıklama, LOD, model havuzu ----
+  const free = {}, _seen = new Set(), FREE_MAX = 4, LOD_FAR = 7, ANIM_FAR = 8.5;
+  let _frame = 0;
+  const STAT = { vis: 0, cull: 0, occ: 0, far: 0, reused: 0, built: 0, pooled: 0, calls: 0, tris: 0 };
+  E.stats = STAT; E._pool = pool; E._free = free;
+  function prime(o, kind) {          // yeni modelin ilk hâlini kaydet (havuza dönünce geri yüklemek için) + LOD listesi
+    o.kindKey = kind; o.lodSeed = (Math.random() * 2) | 0;
+    o.g.updateMatrixWorld(true);
+    o.snap = []; o.kids = new Set(); o.detail = []; const mats = new Set();
+    o.g.traverse((x) => {
+      o.snap.push([x, x.position.clone(), x.quaternion.clone(), x.scale.clone(), x.visible]); o.kids.add(x);
+      const ms = Array.isArray(x.material) ? x.material : x.material ? [x.material] : [];
+      for (const m of ms) mats.add(m);
+      if (x.isMesh && x.geometry && ms.length === 1 && !ms[0].isMeshBasicMaterial && !ms[0].transparent) {
+        if (!x.geometry.boundingSphere) x.geometry.computeBoundingSphere();
+        const r = x.geometry.boundingSphere.radius * x.matrixWorld.getMaxScaleOnAxis();
+        if (r < 0.03) o.detail.push(x);          // parmak, tırnak, ince sargı halkası gibi küçük ayrıntılar
+      }
+      if (x.isMesh && LOD_GEO.has(x.geometry)) (o.lods || (o.lods = [])).push([x, x.geometry, LOD_GEO.get(x.geometry)]);
+    });
+    o.matSnap = [...mats].map((m) => [m, m.opacity, m.transparent, m.depthWrite]);
+    const b = new THREE.Box3().setFromObject(o.g);
+    o.rad = Math.max(Math.abs(b.min.x), Math.abs(b.max.x), Math.abs(b.min.z), Math.abs(b.max.z), 0.3) * Math.max(1, o.s || 1) + 0.3;
+    o.noOcc = !!(o.wings || o.tele);
+    STAT.built++;
+    return o;
+  }
+  function take(kind) { const L = free[kind]; if (!L || !L.length) return null; STAT.reused++; STAT.pooled--; return L.pop(); }
+  function release(o) {             // ölen/çıkan düşmanın modelini silmek yerine sıfırla ve sakla
+    const L = free[o.kindKey] || (free[o.kindKey] = []);
+    if (o.tele || o.wings || !o.snap || L.length >= FREE_MAX) { dispose(o); return; }
+    const extra = [];
+    o.g.traverse((x) => { if (!o.kids.has(x)) extra.push(x); });
+    for (const x of extra) { if (x.parent) x.parent.remove(x); x.traverse((y) => { if (y.geometry && !y.geometry.userData.shared) y.geometry.dispose(); }); }
+    for (const [x, p0, q0, s0, v0] of o.snap) { x.position.copy(p0); x.quaternion.copy(q0); x.scale.copy(s0); x.visible = v0; if (x.userData.cut) x.userData.cut = false; }
+    for (const [m, op, tr, dw] of o.matSnap) { m.opacity = op; m.transparent = tr; m.depthWrite = dw; m._op0 = undefined; }
+    if (o.lods) for (const [m, hi] of o.lods) m.geometry = hi;
+    o.lostDone = null; o.lodFar = false; o.lodAcc = 0; o.ph = Math.random() * 6;
+    L.push(o); STAT.pooled++;
+  }
+  function inView(o, dx, dz, fx, fy, tanH, proj, width, zb, nr) {
+    const fz = dx * fx + dz * fy, lat = dz * fx - dx * fy, R = o.rad;
+    if (fz < -R || Math.abs(lat) - R > (fz + R) * tanH * 1.08) { STAT.cull++; return false; }   // görüş konisinin dışında
+    if (o.noOcc || fz <= R + 0.2 || !zb) return true;
+    const cw = width / nr, sx = width * 0.5 + (lat / fz) * proj, hw = (R / fz) * proj + cw;
+    const i0 = Math.max(0, Math.floor((sx - hw) / cw)), i1 = Math.min(nr - 1, Math.floor((sx + hw) / cw));
+    if (i1 < i0) return true;
+    const d = fz - R - 0.15;
+    for (let i = i0; i <= i1; i++) if (zb[i] > d) return true;   // en az bir sütunda duvarın önünde
+    STAT.occ++; return false;                                     // tamamen duvarın arkasında: çizme, canlandırma
+  }
   const rnd = (a, b) => a + Math.random() * (b - a);
 
   function occ(m) {  // duvarın arkasındaki pikselleri at (raycaster z-buffer)
@@ -2131,9 +2182,10 @@ window.E3D = (function () {
     pharaoh: { s: 1.2, w: 0x4a3a28, eye: 0xffb020, th: 1.3, jackal: 1, cape: 0x3a0808, spear: 3, gnemes: 1 },
     guardian: { s: 1.2, w: 0x8a867c, eye: 0xffa020, th: 1.85, armor: 1 },
     shadow: { s: 1.38, w: 0x15111c, eye: 0x9a5cff, th: 1.3, jackal: 1, ghost: 1, cape: 0x120818 },
-    keeper: { s: 1.3, w: 0x262b33, eye: 0x40ffd8, th: 1.6, jackal: 1, cape: 0x0c2848 }
+    keeper: { s: 1.3, w: 0x262b33, eye: 0x40ffd8, th: 1.6, jackal: 1, cape: 0x0c2848 },
+    maske: { s: 0.98, w: 0x6b5634, eye: 0x000000, th: 1.02 }
   };
-  const kindOf = (e) => e.isOracle ? "wraith" : e.isKeeper ? "keeper" : e.isShadow ? "shadow" : e.isGuardian ? "guardian" : e.isPharaoh ? "pharaoh" : e.isBruteKing ? "bruteking" : e.isBrute ? "brute" : e.isWarlord ? "warlord" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
+  const kindOf = (e) => e.isMask ? "maske" : e.isOracle ? "wraith" : e.isKeeper ? "keeper" : e.isShadow ? "shadow" : e.isGuardian ? "guardian" : e.isPharaoh ? "pharaoh" : e.isBruteKing ? "bruteking" : e.isBrute ? "brute" : e.isWarlord ? "warlord" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
 
   // ================= YÜKSEK KALİTE MUMYA: kabartmalı keten, sargı şeritleri, oyulmuş yüz, kemikli eller =================
   const TAU = Math.PI * 2;
@@ -2177,7 +2229,17 @@ window.E3D = (function () {
   }
 
   // ---- geometri yardımcıları ----
+  let Q = 1;                               // LOD çözünürlük çarpanı (1 = tam)
+  const LOWQ = 0.45, LOD_GEO = new Map();  // yüksek geometri -> düşük geometri
   function meshGeo(cols, rows, fn) {      // fn(i, j) -> [x, y, z, u, v]
+    if (Q < 1) {
+      const c0 = cols, r0 = rows, f0 = fn;
+      const c1 = c0 > 4 ? Math.max(4, Math.round(c0 * Q)) : c0, r1 = r0 > 4 ? Math.max(3, Math.round(r0 * Q)) : r0;
+      if (c1 !== c0 || r1 !== r0) {
+        cols = c1; rows = r1;
+        fn = (i, j) => f0(i === c1 ? c0 : i * c0 / c1, j === r1 ? r0 : j * r0 / r1);
+      }
+    }
     const pos = [], uv = [], idx = [];
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) { const q = fn(i, j); pos.push(q[0], q[1], q[2]); uv.push(q[3], q[4]); }
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
@@ -2224,11 +2286,12 @@ window.E3D = (function () {
   // kemik / parmak: a'dan b'ye incelen çubuk
   const Y1 = new THREE.Vector3(0, 1, 0);
   function stick(a, b, r0, r1, seg = 7) {
+    if (Q < 1) seg = Math.max(4, Math.round(seg * 0.6));
     const va = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(va), L = d.length(), g = new THREE.CylinderGeometry(r1, r0, L, seg, 1);
     g.translate(0, L / 2, 0); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(Y1, d.normalize()))); g.translate(va.x, va.y, va.z); return g;
   }
-  const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, seg = 9) => { const g = new THREE.SphereGeometry(r, seg, seg - 3); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
-  const hoop = (r, tube_, x, y, z, rx = Math.PI / 2, sy = 1, arc = TAU) => { const g = new THREE.TorusGeometry(r, tube_, 5, 22, arc); g.scale(1, sy, 1); g.rotateX(rx); g.translate(x, y, z); return g; };
+  const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, seg = 9) => { if (Q < 1) seg = Math.max(6, Math.round(seg * 0.6)); const g = new THREE.SphereGeometry(r, seg, seg - 3); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
+  const hoop = (r, tube_, x, y, z, rx = Math.PI / 2, sy = 1, arc = TAU) => { const g = new THREE.TorusGeometry(r, tube_, Q < 1 ? 3 : 5, Q < 1 ? 10 : 22, arc); g.scale(1, sy, 1); g.rotateX(rx); g.translate(x, y, z); return g; };
   function ribbonCloth(len, w, seed) {    // ucu yırtık, dalgalı sarkan bez
     const R2 = seeded(seed * 971 + 13);
     return meshGeo(2, 9, (i, j) => {
@@ -2284,8 +2347,8 @@ window.E3D = (function () {
   // ---- bir model çeşidinin bütün parçaları (bir kez üretilir, tüm düşmanlar paylaşır) ----
   const partC = {};
   function mummyParts(kind, variant) {
-    const key = kind + variant; if (partC[key]) return partC[key];
-    const c = CFG[kind] || CFG.mummy, th = c.th, R2 = seeded(key.split("").reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7) % 99991 + 5);
+    const key0 = kind + variant, key = key0 + (Q < 1 ? "L" : ""); if (partC[key]) return partC[key];
+    const c = CFG[kind] || CFG.mummy, th = c.th, R2 = seeded(key0.split("").reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7) % 99991 + 5);
     const bones = {}, cloths = [];
     const TINT = { wrap: [0xffffff, "cloth"], wrapHi: [0xfff4dc, "cloth"], wrapLo: [0xa89c88, "cloth"], skin: [0x4a3826, "flesh"], dark: [0x1c1109, "flesh"], bone: [0xbfae82, "flesh"], claw: [0x1c140c, "flesh"], gold: [0xc89a34, "metal"], bronze: [0x6b5130, "metal"] };
     const to = (bone) => (mat, geo) => { const tn = TINT[mat], grp = tn ? tn[1] : mat, b = bones[bone] || (bones[bone] = {}); geo.userData.tint = tn ? tn[0] : 0xffffff; (b[grp] || (b[grp] = [])).push(geo); };
@@ -2408,6 +2471,14 @@ window.E3D = (function () {
   function buildMummy(kind) {
     const c = CFG[kind] || CFG.mummy, th = c.th, variant = Math.floor(Math.random() * 3);
     const parts = mummyParts(kind, variant), tx = linen(c.w);
+    if (!parts.lodDone) {                 // LOD: aynı modelin seyrek kopyasını bir kez üret ve eşle
+      parts.lodDone = true; Q = LOWQ;
+      try {
+        const lp = mummyParts(kind, variant);
+        for (const b in parts.bones) for (const m in parts.bones[b]) { const lo = lp.bones[b] && lp.bones[b][m]; if (lo) LOD_GEO.set(parts.bones[b][m], lo); }
+        parts.cloths.forEach((cl, i) => { if (lp.cloths[i]) LOD_GEO.set(cl.geo, lp.cloths[i].geo); });
+      } catch (err) { console.warn("LOD üretimi:", err); } finally { Q = 1; }
+    }
     const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
     const mats = [];
     const ghost = c.ghost ? { transparent: true, opacity: 0.62, depthWrite: false } : {};
@@ -2546,6 +2617,7 @@ window.E3D = (function () {
     if (c.lean) body.rotation.x = c.lean * 0.3;
     if (kind === "pharaoh") decoratePharaoh(o);
     if (kind === "keeper") decorateKeeper(o);
+    if (kind === "maske") decorateMask(o);
     g.scale.setScalar(c.s);
     return o;
   }
@@ -2627,6 +2699,37 @@ window.E3D = (function () {
   }
 
   // ---- ANUBİS'İN MUHAFIZI: zırh, terazi madalyonu, orak kılıç, saldırı uyarıları ----
+  // ---- BÖLÜM 3: altın maskeli bekçi — reçineyle kararmış sargılar, altın ölüm maskesi, çizgili nemes, gerdanlık ----
+  function decorateMask(o) {
+    const head = o.head, body = o.body;
+    const gold = solid(0xd4a23a, 0.6, 0.26, { emissive: 0x2a1804 }), lapis = solid(0x1a3f8a, 0.4, 0.3, { emissive: 0x040c22 });
+    const white = solid(0xe8e4da, 0.1, 0.35, { emissive: 0x141210 }), black = solid(0x060505, 0.2, 0.3), carn = solid(0x9a2a18, 0.3, 0.4);
+    const put = (p, geo, m, x = 0, y = 0, z = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); p.add(k); return k; };
+    const Box = (w, h, d) => new THREE.BoxGeometry(w, h, d), Cyl = (a, b, h, s = 14) => new THREE.CylinderGeometry(a, b, h, s);
+    // yüz: öne doğru altın kabuk
+    put(head, new THREE.SphereGeometry(0.112, 22, 16, Math.PI / 2 - 1.05, 2.1, 0.32, 1.95), gold, 0, 0.0, 0.012).scale.set(1, 1.16, 0.92);
+    // nemes: altın-lacivert çizgili kanatlar ve tepe
+    put(head, new THREE.SphereGeometry(0.122, 18, 10, 0, Math.PI * 2, 0, 1.25), gold, 0, 0.022, -0.012);
+    for (const s of [-1, 1]) for (let i = 0; i < 8; i++) put(head, Box(0.07 + i * 0.007, 0.026, 0.09 - i * 0.004), i % 2 ? lapis : gold, s * (0.108 + i * 0.011), 0.07 - i * 0.033, -0.025);
+    // gözler: kuvars ve obsidiyen, lacivert sürme ve kaşlar
+    for (const s of [-1, 1]) {
+      put(head, new THREE.SphereGeometry(0.016, 10, 8), white, s * 0.04, 0.03, 0.104).scale.set(1.5, 0.75, 0.5);
+      put(head, new THREE.SphereGeometry(0.0075, 8, 6), black, s * 0.04, 0.03, 0.112);
+      put(head, Box(0.052, 0.005, 0.006), lapis, s * 0.046, 0.022, 0.108).rotation.z = s * 0.08;
+      put(head, Box(0.05, 0.008, 0.006), lapis, s * 0.042, 0.054, 0.106).rotation.z = -s * 0.12;
+    }
+    // alında akbaba ve kobra
+    put(head, new THREE.SphereGeometry(0.014, 8, 6), gold, -0.012, 0.09, 0.112).scale.set(1, 0.8, 0.6);
+    put(head, Cyl(0.006, 0.01, 0.04, 8), gold, 0.012, 0.095, 0.112);
+    put(head, new THREE.SphereGeometry(0.004, 6, 5), carn, -0.012, 0.094, 0.12);
+    // takma sakal: lacivert, altın halkalı
+    put(head, Cyl(0.024, 0.014, 0.11, 8), lapis, 0, -0.12, 0.088).rotation.x = -0.12;
+    for (let i = 0; i < 3; i++) put(head, Cyl(0.025, 0.025, 0.01, 8), gold, 0, -0.085 - i * 0.033, 0.09 + i * 0.004);
+    // geniş gerdanlık
+    [[0.125, gold], [0.15, lapis], [0.175, carn], [0.2, gold]].forEach(([r, m], i) => { const t = put(body, new THREE.TorusGeometry(r, 0.015, 8, 36), m, 0, 0.855 - i * 0.022, 0.015); t.rotation.x = Math.PI / 2 - 0.3; t.scale.y = 0.78; });
+    // göğüste çapraz eller: altın
+    for (const s of [-1, 1]) put(body, new THREE.SphereGeometry(0.03, 10, 8), gold, s * 0.05, 0.7, 0.12).scale.set(1.2, 0.8, 0.7);
+  }
   function decorateKeeper(o) {
     const body = o.body, head = o.head;
     const gold = solid(0x9a7426, 0.75, 0.38, { emissive: 0x0e0800 }), lapis = solid(0x123a70, 0.4, 0.4, { emissive: 0x04122a });
@@ -2747,6 +2850,150 @@ window.E3D = (function () {
     const pool = put(new THREE.PlaneGeometry(2.2, 2.2), lightMat(0xff7a18, 0.22, haloTex()), 0.01); pool.rotation.x = -Math.PI / 2;
     S.add(g); return { g, flames, halo, ph: i * 1.7 };
   }
+  // ================= BÖLÜM 3: gerçek 3B mezar eşyaları (yaldızlı yataklar, savaş arabaları, lahit, kanopik sandık, Anubis) =================
+  let kpKey = null, kpItems = [], kpLights = [], KPM = null;
+  function kpMats() {
+    if (KPM) return KPM;
+    KPM = {
+      gold: solid(0xc89a3a, 0.55, 0.34, { emissive: 0x2a1a04 }), goldD: solid(0xc89a3a, 0.55, 0.34, { emissive: 0x2a1a04, side: THREE.DoubleSide }),
+      goldDk: solid(0x7a5418, 0.5, 0.45, { emissive: 0x140a02 }), black: solid(0x0b0908, 0.3, 0.28, { emissive: 0x020100 }),
+      wood: solid(0x4a2e16, 0.05, 0.85), quartz: solid(0x8a5038, 0.1, 0.62, { emissive: 0x0e0602 }), quartzDk: solid(0x5a3022, 0.1, 0.7),
+      granite: solid(0x9a6a5a, 0.1, 0.55, { emissive: 0x0e0604 }), alab: solid(0xe0d4b8, 0.05, 0.38, { emissive: 0x1a1610 }),
+      lapis: solid(0x1d4c96, 0.4, 0.32, { emissive: 0x04102a }), linen: solid(0xc8b48a, 0, 0.95, { side: THREE.DoubleSide }),
+      sand: solid(0xb89a62, 0, 1, { emissive: 0x140e06 }), red: solid(0x8a2a1a, 0.2, 0.6), white: solid(0xe8e4da, 0.1, 0.4)
+    };
+    return KPM;
+  }
+  const kpPut = (p, geo, m, x = 0, y = 0, z = 0) => { const k = new THREE.Mesh(geo, m); k.position.set(x, y, z); p.add(k); return k; };
+  const KB = (w, h, d) => new THREE.BoxGeometry(w, h, d), KC = (a, b, h, s = 14) => new THREE.CylinderGeometry(a, b, h, s), KS = (r, a = 14, b = 10) => new THREE.SphereGeometry(r, a, b);
+  function kpCouch(v) {   // aslan ya da inek biçimli yaldızlı tören yatağı
+    const M = kpMats(), g = new THREE.Group();
+    kpPut(g, KB(0.92, 0.035, 0.4), M.wood, 0, 0.4, 0);
+    kpPut(g, KB(0.9, 0.03, 0.36), M.linen, 0, 0.432, 0);
+    kpPut(g, KB(0.03, 0.2, 0.42), M.gold, -0.47, 0.5, 0);
+    for (let i = 0; i < 4; i++) kpPut(g, KB(0.034, 0.02, 0.43), i % 2 ? M.lapis : M.gold, -0.47, 0.42 + i * 0.045, 0);
+    for (const s of [-1, 1]) {
+      const z = s * 0.22;
+      kpPut(g, KB(0.98, 0.1, 0.07), M.gold, 0, 0.42, z);
+      for (const x of [-0.42, 0.38]) { kpPut(g, KC(0.026, 0.02, 0.36, 8), M.gold, x, 0.2, z); kpPut(g, KB(0.07, 0.03, 0.06), M.goldDk, x + 0.02, 0.015, z); }
+      const nk = kpPut(g, KB(0.07, 0.34, 0.07), M.gold, 0.46, 0.62, z); nk.rotation.z = -0.12;
+      const hd = new THREE.Group(); hd.position.set(0.52, 0.82, z); g.add(hd);
+      if (v === "cow") {
+        kpPut(hd, KS(0.07, 14, 10), M.gold).scale.set(1.25, 0.85, 0.8);
+        kpPut(hd, KB(0.09, 0.06, 0.07), M.gold, 0.08, -0.03, 0);
+        for (const h of [-1, 1]) { const horn = kpPut(hd, new THREE.TorusGeometry(0.07, 0.008, 6, 12, Math.PI), M.gold, -0.01, 0.07, h * 0.02); horn.rotation.y = Math.PI / 2; }
+        kpPut(hd, new THREE.CircleGeometry(0.05, 20), M.goldD, -0.01, 0.13, 0).rotation.y = Math.PI / 2;
+        for (let i = 0; i < 6; i++) kpPut(g, KS(0.018, 8, 6), M.black, -0.35 + i * 0.13, 0.43, z + s * 0.036).scale.set(1.3, 0.8, 0.2);
+      } else {
+        kpPut(hd, KS(0.075, 14, 10), M.gold).scale.set(1.1, 1, 0.9);
+        kpPut(hd, KB(0.08, 0.055, 0.07), M.gold, 0.07, -0.025, 0);
+        kpPut(hd, KS(0.09, 12, 8), M.goldDk, -0.03, -0.01, 0).scale.set(0.7, 1.05, 1.1);
+        for (const h of [-1, 1]) kpPut(hd, new THREE.ConeGeometry(0.018, 0.04, 6), M.gold, -0.02, 0.07, h * 0.035);
+      }
+      for (const h of [-1, 1]) kpPut(hd, KS(0.011, 8, 6), M.lapis, 0.06, 0.015, h * 0.028);
+      const tl = kpPut(g, KC(0.008, 0.012, 0.3, 6), M.gold, -0.52, 0.56, z); tl.rotation.z = 0.5;
+    }
+    kpPut(g, KB(0.22, 0.12, 0.16), M.wood, -0.1, 0.51, 0.02); kpPut(g, KB(0.23, 0.012, 0.17), M.gold, -0.1, 0.572, 0.02);
+    kpPut(g, KB(0.16, 0.09, 0.12), M.white, 0.18, 0.495, -0.04);
+    return g;
+  }
+  function kpChariot() {   // yaldızlı savaş arabası: altı parmaklı tekerlekler, yarım silindir gövde, ok
+    const M = kpMats(), g = new THREE.Group();
+    for (const s of [-1, 1]) {
+      const w = new THREE.Group(); w.position.set(0, 0.24, s * 0.34); g.add(w);
+      kpPut(w, new THREE.TorusGeometry(0.22, 0.018, 6, 28), M.gold);
+      kpPut(w, new THREE.TorusGeometry(0.2, 0.008, 4, 28), M.goldDk);
+      for (let k = 0; k < 3; k++) { const sp = kpPut(w, KC(0.007, 0.007, 0.4, 5), M.gold); sp.rotation.z = (k / 3) * Math.PI; }
+      kpPut(w, KC(0.035, 0.035, 0.07, 10), M.gold).rotation.x = Math.PI / 2;
+    }
+    kpPut(g, KC(0.012, 0.012, 0.76, 8), M.wood, 0, 0.24, 0).rotation.x = Math.PI / 2;
+    kpPut(g, KB(0.3, 0.025, 0.5), M.wood, 0.04, 0.3, 0);
+    const cab = kpPut(g, new THREE.CylinderGeometry(0.26, 0.26, 0.26, 18, 1, true, 0, Math.PI), M.goldD, 0.04, 0.44, 0); cab.scale.set(0.62, 1, 0.98);
+    for (const y of [0.33, 0.55]) { const b = kpPut(g, new THREE.CylinderGeometry(0.262, 0.262, 0.022, 18, 1, true, 0, Math.PI), M.lapis, 0.04, y, 0); b.scale.set(0.62, 1, 0.98); b.material = M.lapis; }
+    kpPut(g, new THREE.CircleGeometry(0.06, 20), M.goldD, 0.205, 0.46, 0).rotation.y = Math.PI / 2;
+    const pole = kpPut(g, KC(0.014, 0.014, 1.0, 8), M.wood, 0.62, 0.32, 0); pole.rotation.z = Math.PI / 2 - 0.12;
+    for (const x of [0.3, 0.6, 0.9]) { const r = kpPut(g, KC(0.018, 0.018, 0.03, 8), M.gold, x, 0.3 + (x - 0.3) * 0.12, 0); r.rotation.z = Math.PI / 2 - 0.12; }
+    kpPut(g, KB(0.04, 0.03, 0.62), M.wood, 1.1, 0.38, 0);
+    return g;
+  }
+  function kpSarc() {   // kuvarsit lahit; pembe granit kapak ortadan çatlak (gerçek lahitteki gibi)
+    const M = kpMats(), g = new THREE.Group();
+    kpPut(g, KB(1.62, 0.07, 0.92), M.quartzDk, 0, 0.035, 0);
+    kpPut(g, KB(1.56, 0.52, 0.06), M.quartz, 0, 0.33, 0.42); kpPut(g, KB(1.56, 0.52, 0.06), M.quartz, 0, 0.33, -0.42);
+    kpPut(g, KB(0.06, 0.52, 0.9), M.quartz, 0.75, 0.33, 0); kpPut(g, KB(0.06, 0.52, 0.9), M.quartz, -0.75, 0.33, 0);
+    kpPut(g, KB(1.5, 0.05, 0.8), M.quartz, 0, 0.09, 0);
+    for (const z of [-0.455, 0.455]) for (let i = 0; i < 9; i++) kpPut(g, KB(0.06, 0.3, 0.006), M.quartzDk, -0.6 + i * 0.15, 0.32, z);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { kpPut(g, KB(0.05, 0.42, 0.14), M.quartz, sx * 0.79, 0.31, sz * 0.37); const wg = kpPut(g, KB(0.32, 0.04, 0.02), M.quartzDk, sx * 0.6, 0.47, sz * 0.462); wg.rotation.z = sx * 0.22; }
+    const sand = kpPut(g, KB(1.44, 0.36, 0.78), M.sand, 0, 0.27, 0);
+    const heap = kpPut(g, new THREE.ConeGeometry(0.42, 0.24, 16), M.sand, 0.05, 0.56, 0); heap.scale.z = 0.8;
+    const lidA = kpPut(g, KB(0.82, 0.12, 0.96), M.granite, 0.415, 0.65, 0), lidB = kpPut(g, KB(0.8, 0.12, 0.96), M.granite, -0.415, 0.65, 0);
+    g.userData = { lidA, lidB, heap, sand };
+    return g;
+  }
+  function kpChest() {   // kaymaktaşı kanopik sandık, yaldızlı kızak; konan her kavanozun kral başlı tıpası görünür
+    const M = kpMats(), g = new THREE.Group();
+    kpPut(g, KB(0.42, 0.05, 0.42), M.gold, 0, 0.025, 0);
+    for (const z of [-0.18, 0.18]) kpPut(g, KB(0.5, 0.03, 0.04), M.goldDk, 0, 0.06, z);
+    kpPut(g, KB(0.34, 0.26, 0.34), M.alab, 0, 0.21, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) kpPut(g, KB(0.045, 0.27, 0.045), M.alab, sx * 0.17, 0.21, sz * 0.17);
+    kpPut(g, KB(0.36, 0.04, 0.36), M.alab, 0, 0.36, 0);
+    const heads = [];
+    for (let i = 0; i < 4; i++) {
+      const h = new THREE.Group(); h.position.set((i % 2 ? 1 : -1) * 0.085, 0.38, (i < 2 ? -1 : 1) * 0.085); g.add(h);
+      kpPut(h, KC(0.05, 0.055, 0.04, 12), M.alab, 0, 0.02, 0);
+      kpPut(h, KS(0.042, 12, 10), M.alab, 0, 0.075, 0).scale.set(0.9, 1.1, 0.95);
+      for (const s of [-1, 1]) kpPut(h, KB(0.03, 0.06, 0.03), M.alab, s * 0.04, 0.06, -0.005);
+      kpPut(h, KB(0.016, 0.005, 0.005), M.red, 0, 0.058, 0.04);
+      h.visible = false; heads.push(h);
+    }
+    g.userData = { heads };
+    return g;
+  }
+  function kpAnubis() {   // taşıma sırıklı yaldızlı sandığın üstünde yatan siyah çakal; sırtında keten örtü
+    const M = kpMats(), g = new THREE.Group();
+    for (const z of [-0.12, 0.12]) kpPut(g, KC(0.012, 0.012, 0.9, 6), M.wood, 0, 0.06, z).rotation.z = Math.PI / 2;
+    kpPut(g, KB(0.56, 0.36, 0.26), M.gold, 0, 0.26, 0);
+    kpPut(g, KB(0.6, 0.03, 0.3), M.gold, 0, 0.455, 0);
+    for (let i = 0; i < 5; i++) kpPut(g, KB(0.04, 0.24, 0.006), i % 2 ? M.lapis : M.goldDk, -0.2 + i * 0.1, 0.26, 0.131);
+    const J = new THREE.Group(); J.position.set(0, 0.47, 0); g.add(J);
+    kpPut(J, KB(0.36, 0.1, 0.12), M.black, -0.02, 0.06, 0);
+    kpPut(J, KS(0.07, 12, 10), M.black, -0.18, 0.08, 0).scale.set(1.2, 1, 1.1);
+    for (const s of [-1, 1]) kpPut(J, KB(0.18, 0.03, 0.035), M.black, 0.2, 0.015, s * 0.04);
+    const nk = kpPut(J, KB(0.07, 0.16, 0.08), M.black, 0.13, 0.17, 0); nk.rotation.z = -0.3;
+    const hd = new THREE.Group(); hd.position.set(0.17, 0.27, 0); J.add(hd);
+    kpPut(hd, KS(0.05, 12, 10), M.black).scale.set(1.1, 0.95, 0.9);
+    const mz = kpPut(hd, KB(0.11, 0.035, 0.04), M.black, 0.075, -0.012, 0); mz.rotation.z = -0.15;
+    for (const s of [-1, 1]) kpPut(hd, new THREE.ConeGeometry(0.018, 0.08, 6), M.black, -0.01, 0.07, s * 0.022);
+    for (const s of [-1, 1]) kpPut(hd, KS(0.008, 6, 5), M.gold, 0.03, 0.012, s * 0.028);
+    kpPut(J, new THREE.TorusGeometry(0.045, 0.008, 6, 14), M.gold, 0.12, 0.13, 0).rotation.y = Math.PI / 2;
+    kpPut(J, KB(0.16, 0.02, 0.025), M.black, -0.28, 0.02, 0.05);
+    kpPut(J, KB(0.26, 0.006, 0.16), M.linen, -0.05, 0.115, 0);
+    return g;
+  }
+  E.props = function (list) {
+    if (!E.ok) return;
+    if (kpKey !== list) {
+      kpKey = list;
+      for (const it of kpItems) { S.remove(it.g); it.g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+      kpItems = (list || []).filter((d) => d.k !== "light").map((d) => {
+        const g = d.k === "couch" ? kpCouch(d.v) : d.k === "chariot" ? kpChariot() : d.k === "sarc" ? kpSarc() : d.k === "chest" ? kpChest() : d.k === "anubis" ? kpAnubis() : null;
+        if (!g) return null;
+        g.position.set(d.x, 0, d.y); g.rotation.y = d.r || 0; g.scale.setScalar(d.s || 1); S.add(g); return { g, d };
+      }).filter(Boolean);
+    }
+    kpLights = (list || []).filter((d) => d.k === "light" && d.on).map((d) => [d.x, d.y]);
+    const t = performance.now() / 1000;
+    for (const it of kpItems) {
+      const u = it.g.userData, d = it.d;
+      if (u.lidA) {
+        const k = Math.min(1, d.open || 0), e = k * k * (3 - 2 * k);
+        u.lidA.position.set(0.415 + 0.62 * e, 0.65 - 0.5 * e, 0); u.lidA.rotation.z = -0.55 * e;
+        u.lidB.position.set(-0.415 - 0.62 * e, 0.65 - 0.5 * e, 0); u.lidB.rotation.z = 0.55 * e;
+        u.heap.scale.y = 1 + (k > 0.5 ? 0.12 * Math.sin(t * 1.3) : 0);
+      }
+      if (u.heads) u.heads.forEach((h, i) => { h.visible = i < (d.n || 0); });
+    }
+  };
   E.arena = function (list) {
     if (!E.ok || arenaKey === list) return;
     arenaKey = list;
@@ -2763,7 +3010,8 @@ window.E3D = (function () {
     }
     // en yakın 4 çanak gerçek ışık verir (sayı sabit, shader yeniden derlenmez)
     const near = braziers.slice().sort((a, b) => Math.hypot(a.g.position.x - p.x, a.g.position.z - p.y) - Math.hypot(b.g.position.x - p.x, b.g.position.z - p.y));
-    lamps.forEach((l, i) => { const b = near[i]; if (b) { l.position.set(b.g.position.x, 0.75, b.g.position.z); l.intensity = 0.95 + 0.12 * Math.sin(t * 10 + b.ph); } else l.intensity = 0; });
+    const kl = !near.length && kpLights.length ? kpLights.slice().sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y)) : null;   // Bölüm 3: yanan 1922 lambaları
+    lamps.forEach((l, i) => { const b = near[i]; if (b) { l.position.set(b.g.position.x, 0.75, b.g.position.z); l.intensity = 0.95 + 0.12 * Math.sin(t * 10 + b.ph); } else if (kl && kl[i]) { l.position.set(kl[i][0], 0.55, kl[i][1]); l.intensity = 0.7 + 0.1 * Math.sin(t * 9 + i * 2); } else l.intensity = 0; });
   }
 
   // ---------- UZUV KOPMASI: kopan parça yere düşer, yerinde yırtık keten ve kum akan güdük kalır ----------
@@ -2783,7 +3031,7 @@ window.E3D = (function () {
     return g;
   }
   function detach(o, node, e, pivotParent, th) {
-    if (performance.now() - (e.sevAt || 0) > 1500) { node.visible = false; stumpAt(pivotParent, node.position, th); return; }   // kayıttan yüklenen: sessizce gizle
+    if (performance.now() - (e.sevAt || 0) > 1500) { node.visible = false; node.userData.cut = true; stumpAt(pivotParent, node.position, th); return; }   // kayıttan yüklenen: sessizce gizle
     o.g.updateMatrixWorld(true);
     node.matrixWorld.decompose(_p, _q, _s);
     const c = node.clone(true); c.visible = true;
@@ -2792,7 +3040,7 @@ window.E3D = (function () {
     const sp = 0.9 + Math.random() * 0.9, dir = Math.random() * Math.PI * 2;
     debris.push({ m: c, vx: Math.cos(dir) * sp * 0.6 + (Math.random() - 0.5) * 0.4, vy: 1.4 + Math.random() * 1.1, vz: Math.sin(dir) * sp * 0.6, ax: (Math.random() - 0.5) * 14, az: (Math.random() - 0.5) * 14, life: 0, landed: false, rest: null });
     if (debris.length > 24) { const d = debris.shift(); S.remove(d.m); }
-    node.visible = false;
+    node.visible = false; node.userData.cut = true;
     stumpAt(pivotParent, node.position, th);
   }
   function stepDebris(dt) {
@@ -2823,7 +3071,7 @@ window.E3D = (function () {
       const i = k.endsWith("L") ? 0 : 1, arm = k.startsWith("arm");
       const part = arm ? o.arms[i] : o.legs[i]; if (!part) { o.lostDone[k] = L[k]; continue; }
       const top = arm ? part.sh : part.hip, low = arm ? part.el : part.knee;
-      if (L[k] === "U") { if (top.visible) detach(o, top, e, o.body, th); else top.visible = false; }
+      if (L[k] === "U") { if (top.visible) detach(o, top, e, o.body, th); else { top.visible = false; top.userData.cut = true; } }
       else if (low.visible) detach(o, low, e, top, th * 0.85);
       o.lostDone[k] = L[k];
     }
@@ -3334,18 +3582,28 @@ window.E3D = (function () {
     cam.setViewOffset(width, height, 0, -bob, width, height);
     cam.position.set(p.x, 0.5, p.y); cam.rotation.set(0, -(p.dir + Math.PI / 2), 0); cam.updateMatrixWorld();
     torch.position.set(p.x, 0.62, p.y); torch.intensity = 1.7 * Math.max(0.25, Math.min(1.3, flick));
-    const t = performance.now() / 1000, seen = new Set(), fx = Math.cos(p.dir), fy = Math.sin(p.dir);
+    const t = performance.now() / 1000, seen = _seen, fx = Math.cos(p.dir), fy = Math.sin(p.dir), tanH = Math.tan(fov * 0.5);
+    seen.clear(); _frame++; STAT.vis = STAT.cull = STAT.occ = STAT.far = 0;
     for (const e of enemies) {
       const dx = e.x - p.x, dz = e.y - p.y, dist = Math.hypot(dx, dz);
       seen.add(e.id);
       let o = pool.get(e.id);
-      if (!o) { o = build(kindOf(e)); o.lx = e.x; o.lz = e.y; S.add(o.g); pool.set(e.id, o); }
-      const vis = dist < 14 && (dx * fx + dz * fy > -0.4 || dist < 1.5);
-      o.g.visible = vis; if (o.tele && !vis) animateKeeper(o, e, t); if (!vis) { o.lx = e.x; o.lz = e.y; continue; }
+      if (!o) { const k = kindOf(e); o = take(k) || prime(build(k), k); o.lx = e.x; o.lz = e.y; S.add(o.g); pool.set(e.id, o); }
+      const vis = dist < 14 && (dist < 1.5 || inView(o, dx, dz, fx, fy, tanH, proj, width, zb, nr));
+      o.g.visible = vis; if (o.tele && !vis) animateKeeper(o, e, t); if (!vis) { o.lx = e.x; o.lz = e.y; o.lodAcc = 0; continue; }
+      STAT.vis++;
       const mv = Math.hypot(e.x - o.lx, e.y - o.lz) > 0.0006; o.lx = e.x; o.lz = e.y;
       o.g.position.set(e.x, 0, e.y);
       o.g.rotation.y = e.dormant && e.face !== undefined ? e.face : Math.atan2(p.x - e.x, p.y - e.y);
-      animate(o, e, dt || 0.016, t, mv, dist < 1.6 || e.swing > 0);
+      const far = dist > LOD_FAR;                       // LOD: uzaktaki küçük ayrıntıları çizme
+      if (far !== !!o.lodFar && o.detail) {
+        o.lodFar = far;
+        for (const m of o.detail) m.visible = !far && !m.userData.cut;
+        if (o.lods) for (const [m, hi, lo] of o.lods) m.geometry = far ? lo : hi;   // uzakta seyrek model
+      }
+      if (far) STAT.far++;
+      o.lodAcc = (o.lodAcc || 0) + (dt || 0.016);       // LOD: uzaktakileri iki karede bir canlandır
+      if (dist < ANIM_FAR || ((_frame + (o.lodSeed || 0)) & 1) === 0) { animate(o, e, Math.min(0.1, o.lodAcc), t, mv, dist < 1.6 || e.swing > 0); o.lodAcc = 0; }
       if (o.wings) animatePharaoh(o, e, t);
       if (o.tele) animateKeeper(o, e, t);
       if (e.lost) applyLost(o, e, t);
@@ -3354,7 +3612,7 @@ window.E3D = (function () {
       for (const m of o.std) if (m.emissive) m.emissive.setRGB(f * 0.9 + (o.cfg.em ? 0.12 : 0), f * 0.75 + (o.cfg.em ? 0.29 : 0), f * 0.6 + (o.cfg.em ? 0.03 : 0));
       if (e._fall) animateFall(o, e);
     }
-    for (const [id, o] of pool) if (!seen.has(id)) { S.remove(o.g); if (o.tele) for (const m of Object.values(o.tele)) { S.remove(m); m.geometry.dispose(); } dispose(o); pool.delete(id); }
+    for (const [id, o] of pool) if (!seen.has(id)) { S.remove(o.g); if (o.tele) for (const m of Object.values(o.tele)) { S.remove(m); m.geometry.dispose(); } release(o); pool.delete(id); }
     const mseen = new Set();
     for (const m of mates || []) {
       mseen.add(m.id);
@@ -3375,6 +3633,7 @@ window.E3D = (function () {
     for (const ch of S.children) { if (ch.visible && !ch.isLight && !ch.isCamera && (ch.isMesh || ch.isGroup || ch.isPoints || ch.isSprite)) { any = true; break; } }
     if (!any) return;   // boş sahne: kopyalama maliyeti yok
     R.render(S, cam);
+    STAT.calls = R.info.render.calls; STAT.tris = R.info.render.triangles;
     ctx.drawImage(R.domElement, 0, 0, width, height);
   };
   E.init();
@@ -4875,9 +5134,116 @@ window.HERO3D = (function () {
           [1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1],
           [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
           [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ] },
+        // ================= BÖLÜM 3 · ÇOCUK KRAL =================
+        { name: "KUM MERDİVENİ", tint: "rgb(222,196,150)", tm: 5, start: { x: 2.5, y: 2.5 }, k: {lamps: [[10.5,1.6],[6.5,6.5],[16.5,11.5],[8.5,16.5]],deco: [["crate",21.4,1.5],["crate",20.6,2.6],["crate",1.5,5.6],["sack",2.4,10.5],["crate",22.4,15.5],["crate",1.6,19.5],["cam",13.5,20.3],["crate",3.5,22.4]]}, grid: [
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ] },
+        { name: "HAZİNE ODASI", tint: "rgb(236,206,150)", tm: 4, blk: [[4.1,4.59,4.98,5.01],[4.1,7.79,4.98,8.21],[4.1,10.79,4.98,11.21],[18.28,6.14,19.66,6.86],[18.28,10.14,19.66,10.86]], start: { x: 11.5, y: 21.5 }, k: {seals: [[2.5,18.5],[21.5,4.5],[8.5,12.5]],ka: [[10.4,4.6],[13.6,4.6]],props: [{k: "couch",v: "lion",x: 4.5,y: 4.8,s: 0.8},{k: "couch",v: "cow",x: 4.5,y: 8,s: 0.8},{k: "couch",v: "lion",x: 4.5,y: 11,s: 0.8},{k: "chariot",x: 19.4,y: 6.5,r: 3.141592653589793,s: 1},{k: "chariot",x: 19.4,y: 10.5,r: 3.141592653589793,s: 1}],deco: [["chest",7.6,4.6],["chest",15.5,4.5],["chest",21.5,12.4],["chest",3.5,15.5],["chest",6.5,17.4],["jar",1.6,14.6],["jar",5.6,19.4],["sack",7.4,15.2]]}, grid: [
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 3, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ] },
+        { name: "ÇOCUK KRALIN YOLU", tint: "rgb(196,178,150)", tm: 99, mur: 5, start: { x: 2.5, y: 1.5 }, k: {cane: 1}, grid: [
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 1],
+          [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+          [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1],
+          [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+          [1, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        ] },
+        { name: "ASIL LAHİT", tint: "rgb(214,170,120)", tm: 6, mur: 5, blk: [[11.15,9.52,12.85,10.48],[14.55,9.79,15.05,10.21],[21.09,5.57,21.91,5.83]], start: { x: 11.5, y: 21.5 }, k: {jars: [[11.5,2.4],[3.6,10.5],[21.5,8.5],[17.4,15.5]],sarc: [12,10],chest: [14.8,10],maskAt: [12,7.6],props: [{k: "sarc",x: 12,y: 10,s: 1.05},{k: "chest",x: 14.8,y: 10,s: 1},{k: "anubis",x: 21.5,y: 5.7,r: 3.141592653589793,s: 0.9}],deco: [["cam",6.4,15.6]]}, grid: [
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 0, 0, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1],
+          [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 0, 0, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
         ] }
       ];
-      const BASE_FOV = Math.PI / 3; // 60 derece temel görüş açısı
+      const BASE_FOV = Math.PI / 3;
+      // Bölüm 3: büyük mezar eşyalarının kapladığı hücreler (yol bulma ve yerleştirme bunlardan kaçınır)
+      for (const m of MAPS) if (m.blk) { m._blkC = new Uint8Array(MAP_SIZE * MAP_SIZE); for (const b of m.blk) for (let y = Math.floor(b[1]); y <= Math.floor(b[3] - 1e-6); y++) for (let x = Math.floor(b[0]); x <= Math.floor(b[2] - 1e-6); x++) m._blkC[x + y * MAP_SIZE] = 1; } // 60 derece temel görüş açısı
       const SPRINT_FOV = Math.PI / 2.72; // Koşu sırasında hafif genişleyen görüş açısı (~66 derece)
       const MAX_AMMO = 50;
       const INITIAL_AMMO = 10;
@@ -4960,6 +5326,7 @@ window.HERO3D = (function () {
             return false;
           }
         }
+        if (state._blk) for (const b of state._blk) if (nx + radius > b[0] && nx - radius < b[2] && ny + radius > b[1] && ny - radius < b[3]) return false;   // Bölüm 3: büyük eşyalar
         return true;
       }
 
@@ -5002,11 +5369,11 @@ window.HERO3D = (function () {
       function P2D(d) { let q = _p2dCache.get(d); if (!q) { q = new Path2D(d); _p2dCache.set(d, q); } return q; }
 
       // salon etiketi: Bölüm 1'in altı salonu, ardından Bölüm 2'nin dört salonu
-      function hallLabel(w) { const n = (Math.max(1, w) - 1) % MAPS.length; return n < 6 ? `SALON ${n + 1}` : `BÖLÜM 2 · SALON ${n - 5}`; }
+      function hallLabel(w) { const n = (Math.max(1, w) - 1) % MAPS.length; return n < 6 ? `SALON ${n + 1}` : n < 10 ? `BÖLÜM 2 · SALON ${n - 5}` : `BÖLÜM 3 · SALON ${n - 9}`; }
       function loadMap(waveNum) {
         const info = MAPS[(waveNum - 1) % MAPS.length];
         state.map = info.grid.map((row) => [...row]);
-        state.mapInfo = info;
+        state.mapInfo = info; state._blk = info.blk || null; state._blkC = info._blkC || null;
         if (!info._cache) {
           // başlangıçtan ulaşılabilir açık hücreler
           const seen = new Set(), q = [[Math.floor(info.start.x), Math.floor(info.start.y)]];
@@ -5015,7 +5382,7 @@ window.HERO3D = (function () {
             const [x, y] = q.shift();
             for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
               const nx = x + ox, ny = y + oy, key = nx + "," + ny;
-              if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE || seen.has(key) || info.grid[ny][nx] !== 0) continue;
+              if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE || seen.has(key) || info.grid[ny][nx] !== 0 || (info._blkC && info._blkC[nx + ny * MAP_SIZE])) continue;
               seen.add(key); q.push([nx, ny]);
             }
           }
@@ -5045,7 +5412,7 @@ window.HERO3D = (function () {
 
       // ---- Mumya türleri ----
       function mummyKind(e) {
-        return e.isOracle ? "wraith" : e.isKeeper ? "brute" : e.isShadow ? "wraith" : e.isPharaoh ? "pharaoh" : e.isBrute ? "brute" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
+        return e.isMask ? "mummy" : e.isOracle ? "wraith" : e.isKeeper ? "brute" : e.isShadow ? "wraith" : e.isPharaoh ? "pharaoh" : e.isBrute ? "brute" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
       }
       function makeEnemy(x, y, kind, waveNum) {
         const base = 1.45 + Math.min(0.9, waveNum * 0.08);
@@ -5063,7 +5430,8 @@ window.HERO3D = (function () {
           keeper:    { hp: 780, sp: 1.25 },
           oracle:    { hp: 640, sp: 1.0 },
           guardian:  { hp: 170 + waveNum * 10, sp: 1.2 },
-          shadow:    { hp: 25, sp: 1.7 }
+          shadow:    { hp: 25, sp: 1.7 },
+          maske:     { hp: 1e6, sp: 1.05 }
         }[kind];
         state._eid = (state._eid || 0) + 1;
         return {
@@ -5073,7 +5441,7 @@ window.HERO3D = (function () {
           isToxic: kind === "toxic", isWraith: kind === "wraith",
           isBrute: kind === "brute" || kind === "bruteking" || kind === "guardian", isBruteKing: kind === "bruteking", isGuardian: kind === "guardian", isShadow: kind === "shadow",
           isPharaoh: kind === "pharaoh",
-          isKeeper: kind === "keeper", isOracle: kind === "oracle",
+          isKeeper: kind === "keeper", isOracle: kind === "oracle", isMask: kind === "maske",
           isBoss: kind === "warlord" || kind === "bruteking" || kind === "pharaoh" || kind === "keeper" || kind === "oracle",
           speed: T.sp,
           patrolAngle: Math.random() * Math.PI * 2, patrolTimer: 1 + Math.random() * 2,
@@ -5305,20 +5673,19 @@ window.HERO3D = (function () {
         }
       }
 
+      // Nesne havuzu: parçacıklar her seferinde yeniden yaratılmaz, ölenler havuzdan tekrar kullanılır
+      const PT_POOL = (window.__PT_POOL = window.__PT_POOL || []), PT_MAX = 420;
       function spawnParticles(x, y, color, count = 12) {
         for (let i = 0; i < count; i++) {
+          if (state.particles.length >= PT_MAX) break;
           const ang = Math.random() * Math.PI * 2;
           const spd = 1.2 + Math.random() * 3.6;
-          state.particles.push({
-            x,
-            y,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            life: 0.35 + Math.random() * 0.35,
-            maxLife: 0.7,
-            color,
-            size: 2.5 + Math.random() * 3.5
-          });
+          const pt = PT_POOL.pop() || {};
+          pt.x = x; pt.y = y;
+          pt.vx = Math.cos(ang) * spd; pt.vy = Math.sin(ang) * spd;
+          pt.life = 0.35 + Math.random() * 0.35; pt.maxLife = 0.7;
+          pt.color = color; pt.size = 2.5 + Math.random() * 3.5;
+          state.particles.push(pt);
         }
       }
 
@@ -5401,7 +5768,7 @@ window.HERO3D = (function () {
         state.enemies = d.enemies.filter((e) => !e._fall && !(e._crumble > 0)); state.pickups = d.pickups || []; state.projectiles = []; state.particles = []; state.grenades = [];
         // bozuk kayıt koruması: donmuş / hızı sıfır kalmış düşmanları onar
         for (const e of state.enemies) {
-          const kind = e.isKeeper ? "keeper" : e.isPharaoh ? "pharaoh" : e.isBruteKing ? "bruteking" : e.isGuardian ? "guardian" : e.isWarlord ? "warlord" : e.isBrute ? "brute" : e.isShadow ? "shadow" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
+          const kind = e.isMask ? "maske" : e.isKeeper ? "keeper" : e.isPharaoh ? "pharaoh" : e.isBruteKing ? "bruteking" : e.isGuardian ? "guardian" : e.isWarlord ? "warlord" : e.isBrute ? "brute" : e.isShadow ? "shadow" : e.isToxic ? "toxic" : e.isWraith ? "wraith" : e.isAnubis ? "anubis" : e.isHeavy ? "heavy" : e.isScout ? "scout" : "mummy";
           const ref = makeEnemy(e.x, e.y, kind, d.wave);
           if (!(e.speed > 0)) e.speed = ref.speed;
           if (!(e.fireCooldown < 10)) e.fireCooldown = ref.fireCooldown;
@@ -5802,6 +6169,7 @@ window.HERO3D = (function () {
         if (bestEnemy._hide) damage *= 0.25;
         if (bestEnemy.isKeeper) damage = KEEPER.hurt(bestEnemy, damage);
         if (bestEnemy.isOracle) { damage = SIR.hurt(bestEnemy, damage); if (!(damage > 0)) return; }
+        if (bestEnemy.isMask) { if (window.__KRAL) window.__KRAL.hurt(bestEnemy); return; }   // Bölüm 3: kurşun altından seker
           bestEnemy.hp -= damage;
           bestEnemy.hitFlash = 0.14;
           audio._e = bestEnemy; audio.playFleshHit(1 - Math.hypot(bestEnemy.x - p.x, bestEnemy.y - p.y) / 16);
@@ -5987,7 +6355,8 @@ window.HERO3D = (function () {
               state.waveDelay = 0.95;
               LORE.cleared();
               if (state.wave === 7) { state.waveDelay = 1e9; setTimeout(() => chapterOneEnd(false), 1500); }
-              if (state.wave === 11 && !state._ended) { state._ended = true; setTimeout(showEnding, 1500); }
+              if (state.wave === 11 && !state._ended) { state._ended = true; state.waveDelay = 1e9; setTimeout(() => chapterTwoEnd(false), 1500); }
+              if (state.wave === 15 && !state.player.e3) { state.player.e3 = 1; state.waveDelay = 1e9; setTimeout(() => chapterThreeEnd(false), 1500); }
       }
 
       function damagePlayer(amount) {
@@ -6322,10 +6691,12 @@ window.HERO3D = (function () {
         state.pickups = remainingPickups;
 
         // Parçacıkları güncelle
-        const nextParticles = [];
-        for (const pt of state.particles) {
+        const PS = state.particles, PP = window.__PT_POOL || (window.__PT_POOL = []);
+        let alive = 0;
+        for (let i = 0; i < PS.length; i++) {
+          const pt = PS[i];
           pt.life -= dt;
-          if (pt.life <= 0) continue;
+          if (pt.life <= 0) { if (PP.length < 512) PP.push(pt); continue; }   // ölen parçacık havuza döner
           const nx = pt.x + pt.vx * dt;
           const ny = pt.y + pt.vy * dt;
           if (!isWallAt(nx, ny)) {
@@ -6334,9 +6705,9 @@ window.HERO3D = (function () {
           }
           pt.vx *= 0.94;
           pt.vy *= 0.94;
-          nextParticles.push(pt);
+          PS[alive++] = pt;
         }
-        state.particles = nextParticles;
+        PS.length = alive;
       }
 
       // ----------------------------------------------------------------------
@@ -6967,7 +7338,47 @@ window.HERO3D = (function () {
           person(482, g, 86, -1, { crown: "white", robe: 1, pose: "raise", beard: 1 });
           ground(g); F("M0 119.6 H512 V128 H0 Z", "#8a5a2a", 0);
         }
-        const THEMES = [nile, gods, harvest, royal, papyrusScroll];
+        // Bölüm 3 · Ağız Açma Töreni: leopar postlu rahip-kral keskiyle mumyanın ağzına dokunur; gökyüzü tanrıçası, ka ile kucaklaşan kral, on iki babun
+        function baboon(x, fy, s) {
+          c.save(); c.translate(x, fy); c.scale(s, s);
+          F("M-4 0 Q-6 -6 -3.4 -10 Q-1 -12.6 2 -11 Q4.6 -9 4 -4 L4.4 0 Z", "#8a6a3a");
+          C(1.2, -12.6, 2.6, "#7a5a30"); F("M2.6 -13.2 Q5.4 -12.8 5 -11 Q3.6 -10.4 2.4 -11.2 Z", "#c89a6a", 0.25);
+          L("M-3 -7 L-1 -12 M3 -7 L4.4 -12.4", "#7a5a30", 1.2);
+          C(1.8, -13.2, 0.4, BLK, 0);
+          c.restore();
+        }
+        function mouth(rnd) {
+          frieze(0, 4);
+          const g = 118;
+          // gökyüzü tanrıçası: yıldızlı lacivert kuşak boyunca uzanan beden
+          F("M0 6 H512 V14 H0 Z", "#1f3a6a", 0);
+          for (let x = 10; x < 512; x += 22) L(`M${x} 7.6 L${x} 12.4 M${x - 2.4} 10 H${x + 2.4}`, GLD, 0.55);
+          // sahne 1: rahip-kral (leopar postlu) keskiyi mumyanın ağzına uzatır
+          textCols(4, 30, 18, 66, rnd, 1);
+          person(52, g, 86, 1, { crown: "blue", pose: "offer", carry: "none", apron: 1 });
+          F("M44 82 Q52 76 60 82 L58 104 L46 104 Z", "#d8a548", 0.4);
+          for (let k = 0; k < 14; k++) C(46 + rnd() * 12, 82 + rnd() * 20, 0.7, "#3a2412", 0);
+          L("M64 58 L76 52", "#5a3a1c", 1.2); F("M75 49.6 L79.6 50.6 L77 54.6 Z", "#8a8a8a", 0.3);
+          person(98, g, 86, -1, { wrap: 1, mummy: 1, skin: "#e0b040", crown: "nemes", pose: "crook", beard: 1 });
+          textCols(116, 140, 18, 58, rnd, 0);
+          // sahne 2: kral, gökyüzü tanrıçası Nut'un önünde
+          person(162, g, 86, 1, { crown: "nemes", pose: "raise", beard: 1 });
+          person(196, g, 86, -1, { fem: 1, pose: "raise", dress: "rgba(40,80,150,.82)" });
+          for (let k = 0; k < 9; k++) C(186 + rnd() * 18, 40 + rnd() * 50, 0.6, GLD, 0);
+          textCols(214, 246, 18, 64, rnd, 1);
+          // sahne 3: Osiris kralı kucaklar, kralın ardında ka'sı (başında kaldırılmış iki kol)
+          person(272, g, 86, 1, { wrap: 1, mummy: 1, skin: SK.g, crown: "atef", pose: "raise", beard: 1 });
+          person(300, g, 86, -1, { crown: "nemes", pose: "raise", beard: 1 });
+          person(326, g, 86, -1, { pose: "walk", beard: 1 });
+          L("M321 33 L321 22 L324 24 M331 33 L331 22 L328 24", BLK, 1.1);   // ka işareti: kaldırılmış iki kol
+          textCols(344, 376, 18, 70, rnd, 1);
+          // sahne 4: on iki babun, gecenin on iki saati
+          for (let k = 0; k < 12; k++) baboon(390 + (k % 6) * 20, k < 6 ? 62 : 96, 1.25);
+          textRow(388, 508, 22, 10, rnd);
+          ground(g); F("M0 119.6 H512 V128 H0 Z", "#7a4a22", 0);
+          for (let x = 0; x < 512; x += 6) L(`M${x} 122 l3 4`, "rgba(30,16,8,.5)", 0.4);
+        }
+        const THEMES = [nile, gods, harvest, royal, papyrusScroll, mouth];
         return {
           n: THEMES.length,
           draw(ctx, theme, seed) { c = ctx; let s = seed >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; THEMES[theme](rnd); c = null; }
@@ -6978,7 +7389,7 @@ window.HERO3D = (function () {
         const S = 128, N = WALL_N, K = N / S, t = document.createElement("canvas"); t.width = t.height = N;
         const pcv = document.createElement("canvas"); pcv.width = pcv.height = N; const pc = pcv.getContext("2d");
         pc.scale(K, K); pc.translate(-seg * S, 0);
-        pc.fillStyle = ["#c98d52", "#d9b37a", "#cfa063", "#dcb256", "#e6d2a0"][theme]; pc.fillRect(seg * S - 1, -1, S + 2, S + 2);
+        pc.fillStyle = ["#c98d52", "#d9b37a", "#cfa063", "#dcb256", "#e6d2a0", "#d6ae58"][theme]; pc.fillRect(seg * S - 1, -1, S + 2, S + 2);
         MURAL.draw(pc, theme, 7331 + theme * 977);
         const pd = pc.getImageData(0, 0, N, N).data;
         // sıva çatlakları (tüm resim için aynı tohum, parçalar birbirine uyar)
@@ -7033,7 +7444,7 @@ window.HERO3D = (function () {
         h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
         const pick = h % 100, murP = type === 2 ? 38 : 20, hieP = murP + (type === 1 ? 26 : 14);
         if (pick < murP) {
-          const th = (h >>> 8) % MURAL.n, seg = ((along % 4) + 4) % 4, set = PANELS.mur[th] && PANELS.mur[th][seg];
+          const mi = state.mapInfo, th = mi && mi.mur !== undefined && (h >>> 5) % 3 ? mi.mur : (h >>> 8) % (MURAL.n - 1), seg = ((along % 4) + 4) % 4, set = PANELS.mur[th] && PANELS.mur[th][seg];
           if (set) { _wPanel = true; return set[Math.min(lv + WALL_LOD, set.length - 1)]; }
         } else if (pick < hieP) {
           const set = PANELS.hie[(Math.imul(mapX, 7) + Math.imul(mapY, 13) + side) % 3];
@@ -8663,10 +9074,68 @@ window.HERO3D = (function () {
         const SC_FIN = [
           { d: 8.5, fn: sceneHeart, tx: "Kâhinin maskesi kırıldı. Altında yüz yoktu; yalnızca kum. Kum aşağı doğru akıyordu, bir kalbin attığı yere.", snd: (a) => { a.tone(0, 8.5, 0.06, "sawtooth", 46, 42); for (let i = 0; i < 12; i++) { a.tone(i * 0.7, 0.14, 0.45, "sine", 70, 30); } a.noise(2, 5, 0.06, "bandpass", 700, 1400); } },
           { d: 7.5, fn: sceneRadio, tx: "[TELSİZ] Kuzgun... Merkez girişi mühürlüyor. Albay emri verdi. Ben bunu istemedim, dinle, aşağıda— [BAĞLANTI KESİLDİ]", snd: (a) => { for (let i = 0; i < 5; i++) a.noise(i * 1.2, 0.5, 0.16, "bandpass", 2500 + i * 300, 1200); a.playWhisper(4.5, 3, 0.07); } },
-          { d: 5, fn: sceneChapter("BAĞLANTI KESİLDİ", "DIŞ DÜNYA · SİNYAL YOK"), tx: "", snd: (a) => { a.noise(0, 4.5, 0.12, "bandpass", 2600, 1400, 0.2); a.tone(0.5, 3.5, 0.06, "sine", 1000, 1000, 0.1); } },
-          { d: 5.5, fn: sceneChapter("BÖLÜM 3", "ÇOCUK KRAL · YAKINDA"), tx: "", snd: (a) => { a.tone(0, 5, 0.14, "sawtooth", 44, 40); a.tone(0, 5, 0.5, "sine", 70, 24); } }
+          { d: 5, fn: sceneChapter("BAĞLANTI KESİLDİ", "DIŞ DÜNYA · SİNYAL YOK"), tx: "", snd: (a) => { a.noise(0, 4.5, 0.12, "bandpass", 2600, 1400, 0.2); a.tone(0.5, 3.5, 0.06, "sine", 1000, 1000, 0.1); } }
         ];
-        const SC = which === "c2" ? SC_C2 : which === "fin" ? SC_FIN : which === "ch2" ? SC_CH2 : which === "ch3" ? SC_CH3 : which === "ch4" ? SC_CH4 : which === "end" ? SC_END : SC_INTRO;
+        // ---- BÖLÜM 3 sahneleri ----
+        const sceneSandSteps = (t, d) => {   // kumla dolan basamaklar, aşağıda tek bir lamba
+          const k = Math.min(1, t / d);
+          g.fillStyle = "#070503"; g.fillRect(0, 0, W, H);
+          const n = 16;
+          for (let i = n; i >= 0; i--) {
+            const z = i / n, y = H * (0.3 + 0.7 * z * z), w = W * (0.16 + 0.7 * z), hh = H * 0.045 * (0.3 + z);
+            const b = 30 + 70 * z;
+            g.fillStyle = `rgb(${b * 1.25 | 0},${b | 0},${b * 0.62 | 0})`; g.fillRect(W / 2 - w / 2, y, w, hh);
+            g.fillStyle = "rgba(0,0,0,.5)"; g.fillRect(W / 2 - w / 2, y + hh * 0.75, w, hh * 0.25);
+            g.fillStyle = `rgba(200,168,104,${(0.22 * z).toFixed(3)})`; g.beginPath(); g.ellipse(W / 2 + Math.sin(i * 2.1) * w * 0.25, y + hh * 0.3, w * 0.2, hh * 0.35, 0, 0, 6.3); g.fill();
+          }
+          const ly = H * 0.34, fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7);
+          const lg = g.createRadialGradient(W / 2, ly, 2, W / 2, ly, W * 0.32); lg.addColorStop(0, `rgba(255,196,110,${0.55 * fl})`); lg.addColorStop(0.2, `rgba(220,140,60,${0.2 * fl})`); lg.addColorStop(1, "rgba(0,0,0,0)");
+          g.fillStyle = lg; g.fillRect(0, 0, W, H);
+          g.fillStyle = "rgba(255,236,180,.95)"; g.beginPath(); g.ellipse(W / 2, ly, 2.4, 4, 0, 0, 6.3); g.fill();
+          for (let i = 0; i < 70; i++) { const x = (i * 97.3 + t * 18 * (1 + (i % 3))) % W, y = ((i * 53.7) + t * (40 + (i % 5) * 12)) % H; g.fillStyle = `rgba(210,180,120,${(0.12 + (i % 4) * 0.05).toFixed(2)})`; g.fillRect(x, y, 1.4, 1.4); }
+          if (k > 0.6) { const a = Math.min(1, (k - 0.6) * 3); g.fillStyle = `rgba(14,10,6,${0.9 * a})`; const sx = W / 2 + W * 0.05, sy = H * 0.37, s = H * 0.09; g.beginPath(); g.moveTo(sx - s * 0.16, sy); g.lineTo(sx - s * 0.12, sy - s * 0.6); g.quadraticCurveTo(sx, sy - s, sx + s * 0.12, sy - s * 0.6); g.lineTo(sx + s * 0.16, sy); g.fill(); g.fillRect(sx + s * 0.22, sy - s * 0.55, s * 0.025, s * 0.55); }
+          const vg = g.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, W * 0.65); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.85)"); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+        };
+        const sceneCamp = (t, d) => {   // 1922 kamp eşyaları: sandık, sehpalı makine, sönmüş lamba
+          const k = Math.min(1, t / 2);
+          g.fillStyle = "#0a0704"; g.fillRect(0, 0, W, H);
+          const gr = g.createLinearGradient(0, H * 0.55, 0, H); gr.addColorStop(0, "#2a1e10"); gr.addColorStop(1, "#5a4428"); g.fillStyle = gr; g.fillRect(0, H * 0.55, W, H * 0.45);
+          const sw = 0.8 + 0.2 * Math.sin(t * 9) * Math.sin(t * 5.7), lx = W * 0.72, ly = H * 0.6;
+          const lg = g.createRadialGradient(lx, ly, 3, lx, ly, W * 0.45); lg.addColorStop(0, `rgba(255,190,100,${0.4 * sw * k})`); lg.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+          g.fillStyle = "#4a3420"; g.fillRect(W * 0.18, H * 0.52, W * 0.24, H * 0.2); g.fillStyle = "#2a1c0e"; for (let i = 0; i < 5; i++) g.fillRect(W * 0.18, H * (0.53 + i * 0.04), W * 0.24, 1.5);
+          g.fillStyle = "rgba(20,12,4,.8)"; g.font = `bold ${H * 0.03 | 0}px 'Courier New',monospace`; g.textAlign = "center"; g.fillText("HIGHCLERE · No. 17", W * 0.3, H * 0.63);
+          g.strokeStyle = "#3a2410"; g.lineWidth = 3; g.beginPath(); g.moveTo(W * 0.55, H * 0.48); g.lineTo(W * 0.5, H * 0.8); g.moveTo(W * 0.55, H * 0.48); g.lineTo(W * 0.6, H * 0.8); g.stroke();
+          g.fillStyle = "#2a1a0a"; g.fillRect(W * 0.52, H * 0.4, W * 0.06, H * 0.08); g.fillStyle = "#111"; g.beginPath(); g.arc(W * 0.6, H * 0.44, H * 0.018, 0, 6.3); g.fill();
+          g.fillStyle = "#6a5838"; g.fillRect(lx - 7, ly - 2, 14, 10); g.fillStyle = "rgba(255,226,150,.9)"; g.beginPath(); g.ellipse(lx, ly - 9, 3, 6 * sw, 0, 0, 6.3); g.fill();
+          for (let i = 0; i < 40; i++) { const x = (i * 131.7 + t * 6) % W, y = (i * 71.3 + t * 9) % H; g.fillStyle = "rgba(200,170,110,.12)"; g.fillRect(x, y, 1.2, 1.2); }
+        };
+        const sceneSarc = (t, d) => {   // kapak kayar, lahitten kum akar
+          const k = Math.min(1, t / d), e = Math.min(1, t / 4);
+          g.fillStyle = "#060403"; g.fillRect(0, 0, W, H);
+          const cx = W / 2, cy = H * 0.62, sw = W * 0.5, sh = H * 0.2;
+          const lg = g.createRadialGradient(cx, cy - sh, 4, cx, cy, W * 0.5); lg.addColorStop(0, "rgba(220,160,90,.35)"); lg.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+          g.fillStyle = "#6a3a28"; g.fillRect(cx - sw / 2, cy - sh / 2, sw, sh); g.fillStyle = "#4a2618"; g.fillRect(cx - sw / 2, cy + sh * 0.3, sw, sh * 0.2);
+          g.fillStyle = "#c8a868"; g.fillRect(cx - sw * 0.46, cy - sh * 0.46, sw * 0.92, sh * 0.16);
+          const off = e * sw * 0.32;
+          g.fillStyle = "#8a5a4a"; g.fillRect(cx - sw / 2 - off, cy - sh * 0.62 + e * sh * 0.4, sw / 2, sh * 0.16); g.fillRect(cx + off, cy - sh * 0.62 + e * sh * 0.4, sw / 2, sh * 0.16);
+          g.strokeStyle = "rgba(20,10,6,.8)"; g.beginPath(); g.moveTo(cx - off, cy - sh * 0.62); g.lineTo(cx - off + 3, cy - sh * 0.46); g.stroke();
+          for (let i = 0; i < 120 * e; i++) { const x = cx + (Math.sin(i * 12.9898) * 0.5) * sw * 0.9, y = cy - sh * 0.4 + ((i * 7.3 + t * 60) % (H * 0.5)); g.fillStyle = `rgba(210,180,120,${(0.2 + (i % 5) * 0.05).toFixed(2)})`; g.fillRect(x, y, 1.5, 1.5); }
+          if (k > 0.55) { const a = Math.min(1, (k - 0.55) * 2.5); g.fillStyle = `rgba(236,224,196,${0.85 * a})`; g.save(); g.translate(cx + sw * 0.05, cy - sh * 0.36); g.rotate(-0.12); g.fillRect(-W * 0.04, -H * 0.025, W * 0.08, H * 0.05); g.fillStyle = `rgba(60,40,20,${0.6 * a})`; g.fillRect(-W * 0.034, -H * 0.018, W * 0.068, H * 0.032); g.restore(); }
+          const vg = g.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.6); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.88)"); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+        };
+        const SC_C3 = [
+          { d: 5, fn: sceneChapter("BÖLÜM 3", "ÇOCUK KRAL"), tx: "", snd: (a) => { a.tone(0, 5, 0.14, "sawtooth", 39, 36); a.tone(0, 5, 0.45, "sine", 58, 20); a.playWhisper(1.6, 3, 0.05); } },
+          { d: 9, fn: sceneSandSteps, tx: "Kapının ardında, kumla dolmuş basamaklar aşağı iniyordu. En altta, 1922'den kalma bir lamba hâlâ yanıyordu.", snd: (a) => { a.tone(0, 9, 0.05, "sawtooth", 44, 41, 2); a.noise(0, 9, 0.06, "bandpass", 300, 500, 2); for (let i = 0; i < 6; i++) a.noise(1 + i * 1.3, 0.12, 0.12, "lowpass", 320, 90); } },
+          { d: 8, fn: sceneCamp, tx: "Kazı ekibinin eşyaları yerli yerindeydi. Sandıkların birinde bir numara yazılıydı. On yedi. Listede on altı sandık vardı.", snd: (a) => { a.tone(0, 8, 0.05, "sine", 49, 48, 2); a.noise(2, 0.1, 0.1, "bandpass", 1500, 900, 0.001); a.noise(2.25, 0.3, 0.05, "lowpass", 600, 200, 0.05); a.noise(4.6, 0.1, 0.1, "bandpass", 1500, 900, 0.001); } },
+          { d: 7, fn: sceneRadio, tx: "[TELSİZ] ...(yalnızca cızırtı. Sonra, çok yakından, bir nefes. Senin nefesin, bir saniye gecikmeli.)", snd: (a) => { a.noise(0, 6.5, 0.1, "bandpass", 2600, 1300, 0.3); a.playBreath(2.5, 2, 2); } },
+          { d: 6, fn: sceneTitle, tx: "Bazı krallar gömülmez. Saklanır.", snd: (a) => { a.tone(0, 5, 0.16, "sawtooth", 52, 34); a.playSting(0.1); } }
+        ];
+        const SC_FIN3 = [
+          { d: 9, fn: sceneSarc, tx: "Lahdin kapağı ortasından çatlamıştı. İçinde kral yoktu. Kum vardı; nefes alır gibi kabarıp inen kum. Ve bir fotoğraf.", snd: (a) => { a.noise(0, 4, 0.3, "lowpass", 260, 60, 0.6); a.tone(0, 9, 0.12, "sine", 41, 30, 2); a.noise(3, 6, 0.08, "bandpass", 600, 300, 1); } },
+          { d: 5, fn: sceneChapter("BÖLÜM 3 TAMAMLANDI", "ÇOCUK KRAL"), tx: "", snd: (a) => { a.tone(0, 4.5, 0.12, "sawtooth", 46, 42); a.tone(0, 4.5, 0.4, "sine", 66, 24); } },
+          { d: 5.5, fn: sceneChapter("BÖLÜM 4", "SON KRALİÇE · YAKINDA"), tx: "", snd: (a) => { a.tone(0, 5, 0.14, "sawtooth", 44, 40); a.tone(0, 5, 0.5, "sine", 70, 24); a.playWhisper(2, 3, 0.05); } }
+        ];
+        const SC = which === "c3" ? SC_C3 : which === "fin3" ? SC_FIN3 : which === "c2" ? SC_C2 : which === "fin" ? SC_FIN : which === "ch2" ? SC_CH2 : which === "ch3" ? SC_CH3 : which === "ch4" ? SC_CH4 : which === "end" ? SC_END : SC_INTRO;
         let idx = -1, t0 = 0, lastTick = 0, raf = 0, ended = false, scVo = null;
         const sound = (fn) => { if (audio.ensureContext()) fn(audio); };
         function next() {
@@ -8742,7 +9211,7 @@ window.HERO3D = (function () {
       const ENDING2 = [
         "Sessiz Kâhin yere çöktü. Maskesi ikiye ayrıldı; altında yüz yoktu, yalnızca aşağı doğru akan kum.",
         "Sunakların ışığında tapınağın tabanı göründü: kayaya oyulmuş dev bir göz, kapalı değil. Gözün çevresindeki yazıt tek bir kelimeyle bitiyordu: KAPAK.",
-        "Güvercin'in son mesajı yarıda kaldı: “Kuzgun, Merkez girişi mühürlüyor. Ben bunu istemedim, dinle, aşağıda—” Sonra yalnızca cızırtı. O andan beri telsiz dışarıdan tek bir ses almadı. Yukarıdaki dünya artık yok gibi. — BÖLÜM 3 · ÇOCUK KRAL · YAKINDA"
+        "Güvercin'in son mesajı yarıda kaldı: “Kuzgun, Merkez girişi mühürlüyor. Ben bunu istemedim, dinle, aşağıda—” Sonra yalnızca cızırtı. O andan beri telsiz dışarıdan tek bir ses almadı. Yukarıdaki dünya artık yok gibi."
       ];
       function chapterOneEnd(guest) {
         if (state.mode !== "playing") { setTimeout(() => chapterOneEnd(guest), 800); return; }
@@ -8756,6 +9225,36 @@ window.HERO3D = (function () {
               requestPointerLockSafe();
             });
           });
+        });
+      }
+      // Bölüm 2 bitti: final sahnesi, bölüm kartı, ardından Bölüm 3'ün açılışı
+      const ENDING3 = [
+        "Dört kanopik kavanoz yerine döndü. Lahdin kapağı kaydı; içinde kral yoktu, yalnızca nefes alır gibi kabarıp inen kum.",
+        "Kumun üstündeki fotoğraf 1922'de çekilmişti. Kazı ekibinin arka sırasında gaz maskeli biri duruyordu. Filtresindeki numara: 47. Senin maskenin numarası.",
+        "Altın yüzlü bekçinin maskesi yere düştüğünde içi boştu. Lahdin dibindeki yazıt yarım kalmıştı: “Kumun altındaki kraliçe hâlâ...” Gerisi kazınmış. — BÖLÜM 4 · SON KRALİÇE · YAKINDA"
+      ];
+      function chapterTwoEnd(guest) {
+        if (state.mode !== "playing") { setTimeout(() => chapterTwoEnd(guest), 800); return; }
+        playCutscene("fin", () => {
+          state.mode = "paused"; if (document.exitPointerLock) document.exitPointerLock();
+          showStory("BÖLÜM 2 TAMAMLANDI", ENDING2, "BÖLÜM 3 · ÇOCUK KRAL", () => {
+            hideStory(); state.mode = "playing";
+            if (window.__KRAL) window.__KRAL.D().c3 = 1;
+            playCutscene("c3", () => {
+              if (state.mode === "cutscene" || state.mode === "paused") state.mode = "playing";
+              if (!guest && !CO.guest) state.waveDelay = 0.4;
+              requestPointerLockSafe();
+            });
+          });
+        });
+      }
+      // Bölüm 3 bitti: lahit sahnesi, kartlar, ardından sonsuz mod
+      function chapterThreeEnd(guest) {
+        if (state.mode !== "playing") { setTimeout(() => chapterThreeEnd(guest), 800); return; }
+        playCutscene("fin3", () => {
+          state.mode = "paused"; if (document.exitPointerLock) document.exitPointerLock();
+          showStory("BÖLÜM 3 TAMAMLANDI", ENDING3, "SONSUZ MOD", () => { hideStory(); state.mode = "playing"; if (!guest && !CO.guest) state.waveDelay = 0.6; requestPointerLockSafe(); },
+            "YENİDEN OYNA", () => { hideStory(); resetGame(true); });
         });
       }
       // --- BÖLÜM ARASI SİNEMATİKLER ---
@@ -9514,7 +10013,7 @@ window.HERO3D = (function () {
           if (_W) {
             const r = _W[i] || (_W[i] = [null, 0, 0, 0, 0, 0]);
             r[0] = wtx; r[1] = Math.min(wn - 1, Math.floor(wallX * wn)); r[2] = drawStart + lineHeight; r[3] = lineHeight; r[4] = shade;
-            r[5] = wallType < 3 && (mapX + mapY) % (lit ? 2 : 3) === 0 ? Math.max(0, 0.3 - Math.abs(wallX - 0.5)) * flicker * shade : 0;
+            r[5] = wallType < 3 && (mapX + mapY) % (lit ? 2 : (state.mapInfo.tm || 3)) === 0 ? Math.max(0, 0.3 - Math.abs(wallX - 0.5)) * flicker * shade : 0;
             ctx.drawImage(WALL_WET, 0, 0, 1, 64, i * stripWidth, drawStart, stripWidth, lineHeight);
           }
           if (!dark && !_wPanel && wallType < 3 && (mapX + mapY) % 3 !== 0 && (mapX * 5 + mapY * 3) % 3 === 0) {
@@ -9528,7 +10027,7 @@ window.HERO3D = (function () {
           }
           if (_ZF) { const fk = _Z.fk(perpWallDist); if (fk > 0) { ctx.fillStyle = _ZF[fk]; ctx.fillRect(i * stripWidth, drawStart, stripWidth, lineHeight); } }
 
-          if (wallType < 3 && (mapX + mapY) % (lit ? 2 : 3) === 0) {   // taht odasında meşaleler daha sık
+          if (wallType < 3 && (mapX + mapY) % (lit ? 2 : (state.mapInfo.tm || 3)) === 0) {   // taht odasında meşaleler daha sık
             const off = Math.abs(wallX - 0.5), x = i * stripWidth;
             if (off < 0.3) {
               ctx.globalAlpha = Math.min(1, (0.3 - off) * 0.8 * flicker * shade);
@@ -9554,7 +10053,7 @@ window.HERO3D = (function () {
         // 3. Sprite nesneleri topla (Düşman Dronlar, Plazma Küreleri, Eşyalar, Parçacıklar)
         let _e3dOn = false;
         if (window.E3D && E3D.ok && !state.no3d) {
-          try { E3D.arena((state.mapInfo && state.mapInfo.braziers) || null); E3D.render(ctx, width, height, p, activeFov, bobOffsetY + lookY, (state.enemies.some((e) => e._hide) ? state.enemies.filter((e) => !e._hide) : state.enemies), zBuffer, numRays, frameFlicker, Math.min(0.05, (performance.now() - (window.__e3t || performance.now())) / 1000), CO.mates()); _e3dOn = true; } catch (err) { console.warn(err); E3D.ok = false; }
+          try { E3D.arena((state.mapInfo && state.mapInfo.braziers) || null); if (E3D.props) E3D.props(window.__KRAL ? window.__KRAL.props() : null); E3D.render(ctx, width, height, p, activeFov, bobOffsetY + lookY, (state.enemies.some((e) => e._hide) ? state.enemies.filter((e) => !e._hide) : state.enemies), zBuffer, numRays, frameFlicker, Math.min(0.05, (performance.now() - (window.__e3t || performance.now())) / 1000), CO.mates()); _e3dOn = true; } catch (err) { console.warn(err); E3D.ok = false; }
           window.__e3t = performance.now();
         }
         const renderables = [];
@@ -9594,14 +10093,15 @@ window.HERO3D = (function () {
         LORE.collect(renderables);
         CO.collect(renderables);
         for (const g of state.grenades || []) renderables.push({ kind: "grenade", x: g.x, y: g.y, dist: Math.hypot(g.x - p.x, g.y - p.y), ref: g });
-        for (const pt of state.particles) {
-          renderables.push({
-            kind: "particle",
-            x: pt.x,
-            y: pt.y,
-            dist: Math.hypot(pt.x - p.x, pt.y - p.y),
-            ref: pt
-          });
+        { const cdx = Math.cos(p.dir), cdy = Math.sin(p.dir);
+          for (const pt of state.particles) {
+            const ddx = pt.x - p.x, ddy = pt.y - p.y;
+            if (ddx * cdx + ddy * cdy < 0.1) continue;          // arkada: listeye bile girmesin
+            const d = Math.hypot(ddx, ddy); if (d > 18) continue;
+            const r = pt._r || (pt._r = { kind: "particle", ref: pt });
+            r.x = pt.x; r.y = pt.y; r.dist = d; r.ref = pt;
+            renderables.push(r);
+          }
         }
 
         // Uzaktan yakına sırala (Painter's Algorithm)
@@ -10597,7 +11097,7 @@ window.HERO3D = (function () {
           state.player.dir = normalizeAngle(state.player.dir + Math.sign(state._mxn) * (Math.abs(state._mxn) - 0.75) * 5 * dt);
         }
         horrorUpdate(dt);
-        LORE.tick(dt); TALE.tick(dt); RADIO.tick(dt); KEEPER.tick(); ATMOS.tick(dt); if (window.__ZONE) window.__ZONE.tick(dt); CO.tick(dt); if (window.__DIR) window.__DIR.tick(dt); DREAD.tick(dt); try { UZUN.tick(dt); } catch (err) { console.warn("uzun doğan:", err); } try { SIR.tick(dt); } catch (err) { console.warn("keşif:", err); }
+        LORE.tick(dt); TALE.tick(dt); RADIO.tick(dt); KEEPER.tick(); ATMOS.tick(dt); if (window.__ZONE) window.__ZONE.tick(dt); CO.tick(dt); if (window.__DIR) window.__DIR.tick(dt); DREAD.tick(dt); try { UZUN.tick(dt); } catch (err) { console.warn("uzun doğan:", err); } try { SIR.tick(dt); } catch (err) { console.warn("keşif:", err); } try { if (window.__KRAL) window.__KRAL.tick(dt); } catch (err) { console.warn("bölüm 3:", err); }
         {
           const pl = state.player; let nd = 99;
           for (const e of state.enemies) nd = Math.min(nd, Math.hypot(e.x - pl.x, e.y - pl.y));
@@ -11090,6 +11590,12 @@ window.HERO3D = (function () {
           { type: "esle", title: "Suyun Eşleri", pairs: [0, 1, 2, 3, 4, 5], hint: "Suyun altındaki işaretler eşlerini arıyor. Eşler buluşunca kapı açılır." },
           { type: "cark", title: "Ritüelin Dört Çarkı", answer: [6, 1, 7, 0], hint: "Dört çark: sürünen, taşan, düşen ve batan." }
         ];
+        // ---- BÖLÜM 3 ----
+        PUZZLES.push(null,
+          { type: "cark", title: "Lisle'in Üç Çarkı", answer: [1, 4, 0], hint: "Üç çark: akan, yuvarlayan ve doğan." },
+          { type: "tas", title: "Bekçilerin Dört Taşı", answer: [5, 3, 7, 2], hint: "Dört oymalı taş. Bekçiler yalnızca sırayı bilene yol verir." },
+          { type: "esle", title: "Ağız Açma Eşleri", pairs: [0, 1, 2, 3, 4, 5], hint: "Her işaretin bir eşi var. Ağız ancak eşler buluşunca açılır." },
+          null);
         // d: belge (salon yerde), s: gizli oda kaydı
         const DOCS = {
           a1: [0, "d", "Kopyalanmış duvar yazıtı", "Dr. Selin Arıkan'ın defterinden kopmuş yaprak:<br><br><i>“Önce <b>güneş</b> doğar. Ardından <b>Nil</b> uyanır. İnsan ancak o zaman <b>yaşam</b> bulur. En son <b>göz</b> kapanır.”</i><br><br>Bunu dört taşın yanına not ettim. Sırayı şaşıran olursa taşlar sönüyor.<br><br>Kenarda kurşun kalemle: <i>“İç koridor, piramidin dış duvarından 40 metre uzun. Üç kez ölçtüm.”</i>"],
@@ -11113,6 +11619,16 @@ window.HERO3D = (function () {
           i2: [8, "s", "Gizli kayıt · Kemal'in ikinci zarfı", "<i>“Arıkan ekibi beş kişiydi. Yoklamada dört ad var. Beşinci adı kimse hatırlamıyor; ama ekibin bütün fotoğraflarında beşinci bir gölge var. Gölgenin yüzünde maske.”</i>"],
           j1: [9, "d", "Arıkan'ın son sayfası", "<i>“Kâhin konuşmaz ama ben onu duyuyorum. Bedeni yok; sunakların ışığında beden bulur. Dört sunağı yakarsan onu görürsün. Koç'un flaşında üç kâhinden yalnız biri kalır.”</i><br><br>Sayfanın dibinde, başka bir mürekkeple: <i>“Bu tapınak bir kapak. Altındakini uyutmak için yapıldı.”</i>"]
         };
+        // ---- BÖLÜM 3 · ÇOCUK KRAL (anlatım: 1922 kazı ekibinden uydurma ressam Edward Lisle'in günlükleri) ----
+        Object.assign(DOCS, {
+          k1: [10, "d", "Lisle'in günlüğü · 3 Aralık 1922", "<i>“Sabah basamakları yeniden saydım. Dün on altıydı. Bugün on yedi. Callender'a söyledim, güldü.”</i><br><br><i>“Kum odasının duvarına üç çark çizilmiş. Altında: önce <b>akan</b>, sonra <b>yuvarlayan</b>, en son <b>doğan</b>. Nil, bok böceği, güneş. Bunu deftere geçiriyorum ki unutmayayım.”</i><br><br>Sayfanın kenarına sonradan eklenmiş: <i>“Lambaları yakmayın.”</i>"],
+          k2: [10, "s", "Gizli kayıt · Gönderilmemiş mektup", "<i>“Sevgili Lord Carnarvon, Highclere'deki sandıkların listesini yolluyorum. On yedi numaralı sandığı listeye yazmadım. Onu biz doldurmadık.”</i><br><br><i>“İçinde kum vardı. Kumun içinde bir şey nefes alıyordu.”</i><br><br>Mektup katlanmış ama hiç zarfa konmamış."],
+          l1: [11, "d", "Lisle'in günlüğü · 26 Kasım 1922", "<i>“Mr. Carter mumu deliğe tuttu. Lord Carnarvon bir şey görüp görmediğini sordu. ‘Evet, harika şeyler’ dedi.”</i><br><br><i>“Kapıdaki mühür: çakal ve dokuz bağlı esir. Nekropolün mührü. Üç parçası eksik; biri kırıp götürmüş, içeriden.”</i><br><br><i>“Bekçi heykellerinin kaidesinde dört taşın sırası yazılı: <b>şahin</b>, <b>ankh</b>, <b>tüy</b>, <b>göz</b>.”</i>"],
+          l2: [11, "s", "Gizli kayıt · Cam negatif", "Lisle'in kutusundan çıkan cam negatif. Kapının iki yanındaki iki bekçi heykeli görünüyor.<br><br>Negatifi ışığa tutunca <b>üçüncü</b> bir bekçi seçiliyor; ötekilerden kısa, kapının tam ortasında. Yüzünde altın yok. Yüzünde <b>süzgeçli bir maske</b> var.<br><br>Arkasına kurşun kalemle: <i>“1922. Bunu banyo etmedim.”</i>"],
+          m1: [12, "d", "Lisle'in günlüğü · Bastonlar", "<i>“Mezardan yüz otuza yakın baston çıktı. Bazıları hiç kullanılmamış, bazılarının ucu aşınmış. Kral aksıyormuş, diyor doktor.”</i><br><br><i>“Birinin üstünde yazı var: ‘Majestelerinin kendi eliyle kestiği kamış.’”</i><br><br><i>“Bu koridorda yürürken arkamdan tak, sürt, tak diye bir ses geliyor. Koşunca yaklaşıyor. Durunca o da duruyor.”</i>"],
+          m2: [12, "s", "Gizli kayıt · Ağız açma sahnesi", "Duvar resminin Lisle'in elinden kopyası. Leopar postlu rahip, keskiyi mumyanın ağzına dokunduruyor. Altında Lisle'in notu:<br><br><i>“Tören ölünün ağzını açar ki öbür dünyada konuşabilsin, yiyebilsin, nefes alabilsin.”</i><br><br><i>“Kopyalarken bir şey fark ettim: resimdeki mumyanın ağzı açık değil. Kapalı ve <b>dikişli</b>. Sabah yeniden baktım. Dikişler sökülmüştü.”</i>"],
+          n1: [13, "d", "Lisle'in son sayfası", "<i>“Lahdin yanındaki sandıkta dört kavanoz olmalı. Dört tanrıça korur: <b>İsis</b>, <b>Neftis</b>, <b>Neith</b>, <b>Serket</b>. Biri kavanozları mezara dağıtmış.”</i><br><br><i>“Altın yüzlü olan, ona bakarken kıpırdamıyor. Arkamı döndüğümde lahdin başından bir adım ötede.”</i><br><br><i>“Lahitte kral yoktu. Yalnızca bir fotoğraf. Fotoğrafı ben çekmedim.”</i>"]
+        });
         const BRIEF = [
           "Kuzgun, giriş holünde mühürlü bir bölme olmalı. Arıkan'ın notlarını topla, duvarları incele.",
           "Kum odalarındasın. Ekipten kalan her kâğıt bize lazım. İncelemeden geçme.",
@@ -11146,7 +11662,7 @@ window.HERO3D = (function () {
         // Salonun içinde, başlangıçtan ulaşılabilen hücreler
         function reachable(info) {
           const seen = new Set([Math.floor(info.start.x) + "," + Math.floor(info.start.y)]), q = [[Math.floor(info.start.x), Math.floor(info.start.y)]];
-          while (q.length) { const [x, y] = q.shift(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b, k = nx + "," + ny; if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE || seen.has(k) || info.grid[ny][nx]) continue; seen.add(k); q.push([nx, ny]); } }
+          while (q.length) { const [x, y] = q.shift(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b, k = nx + "," + ny; if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE || seen.has(k) || info.grid[ny][nx] || (info._blkC && info._blkC[nx + ny * MAP_SIZE])) continue; seen.add(k); q.push([nx, ny]); } }
           return [...seen].map((k) => k.split(",").map(Number));
         }
         // Katı duvar kütlesinde 3x2'lik gizli oda ve kapısını bul
@@ -11288,7 +11804,7 @@ window.HERO3D = (function () {
         const docView = (id) => () => {
           const d = DOCS[id], title = d[2].replace(/^Gizli kayıt · /, ""), secret = d[1] === "s";
           const kind = /band|bant|makara/i.test(title) ? "k-tape" : /zimmet/i.test(title) ? "k-form" : /Başkomiser|Kemal/.test(title) ? "k-env" : /Bekçi|defter/i.test(title) ? "k-ledger" : /Fotoğraf/i.test(title) ? "k-photo" : /tablet|yazıt|bilmece/i.test(title) ? "k-tablet" : "";
-          const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"], no = id.toUpperCase().replace(/(\D)(\d)/, "$1-$2");
+          const ROM = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV"], no = id.toUpperCase().replace(/(\D)(\d)/, "$1-$2");
           const stamp = secret ? (kind === "k-env" ? "AÇILMAYACAK" : "GİZLİ") : "KANIT";
           if (audio.ensureContext()) { audio.noise(0, 0.32, 0.12, "bandpass", 2600, 900); audio.noise(0.12, 0.22, 0.08, "highpass", 3200, 2400); }
           return `<div class="doc85w"><div class="doc85 ${kind}"><span class="holes"></span><span class="clip"></span>
@@ -11553,6 +12069,7 @@ window.HERO3D = (function () {
         }
         // Sıraya ekle; oyun sürerken sırayla okunur
         function send(text, delay = 0, silentBox = false) {
+          if (state.wave >= 11 && !RADIO._ok) return;   // Bölüm 2'nin sonunda bağlantı kesildi: dışarıdan ses gelmez
           if (queue.some((q) => q.text === text)) return;
           queue.push({ text, delay, silentBox }); if (queue.length > 4) queue.shift();
         }
@@ -11773,14 +12290,14 @@ window.HERO3D = (function () {
           const out = [];
           for (let y = 0; y < MAP_SIZE; y++) for (let x = 0; x < MAP_SIZE; x++) {
             const t = info.grid[y][x];
-            if (t > 0 && t < 3 && (x + y) % 3 === 0) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (info.grid[y + b] && info.grid[y + b][x + a] === 0) out.push([x + 0.5 + a * 0.62, y + 0.5 + b * 0.62]);
+            if (t > 0 && t < 3 && (x + y) % (info.tm || 3) === 0) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (info.grid[y + b] && info.grid[y + b][x + a] === 0) out.push([x + 0.5 + a * 0.62, y + 0.5 + b * 0.62]);
           }
           return (info._torch = out);
         }
         function pools(info) {
           if (info._tl) return info._tl;
           const s = MAP_SIZE * LM, m = new Float32Array(s * s);
-          for (const [tx, ty] of torches(info)) {
+          for (const [tx, ty] of torches(info).concat(info._kl || [])) {
             for (let y = Math.max(0, ((ty - 2.6) * LM) | 0); y < Math.min(s, (ty + 2.6) * LM); y++) for (let x = Math.max(0, ((tx - 2.6) * LM) | 0); x < Math.min(s, (tx + 2.6) * LM); x++) {
               const k = 1 - Math.hypot((x + 0.5) / LM - tx, (y + 0.5) / LM - ty) / 2.6;
               if (k > 0) m[y * s + x] = Math.min(0.72, m[y * s + x] + k * k * 0.75);
@@ -11870,7 +12387,16 @@ window.HERO3D = (function () {
           { k: "ritual", fog: [26, 6, 4],   near: 1,   far: 6,   max: 0.95, band: 0.6, rv: 0.4,  fb: 0.3,  dl: 0.12, vig: [16, 0, 0, 0.74], tint: "rgb(236,176,150)",
             dread: { silhouette: 1.4, behind: 2, knock: 1.6, blackout: 1, whisper: 2 } },
           { k: "altar",  fog: [10, 8, 14],  near: 3,   far: 12,  max: 0.82, band: 0.3, rv: 1,    fb: 0.6,  dl: 0.55, vig: [4, 2, 8, 0.76],  tint: "rgb(190,180,214)",
-            dread: { silhouette: 0.3, behind: 0.6, knock: 0.4, blackout: 0, whisper: 2.8 } }
+            dread: { silhouette: 0.3, behind: 0.6, knock: 0.4, blackout: 0, whisper: 2.8 } },
+          // ---- BÖLÜM 3 ----
+          { k: "stair",  fog: [70, 52, 26], near: 0.8, far: 6.5, max: 0.9,  band: 0.7, rv: 0.45, fb: 0.2,  dl: 0.12, vig: [30, 18, 6, 0.62], tint: "rgb(222,196,150)",
+            dread: { silhouette: 1, behind: 1.6, knock: 0.5, blackout: 0.8, whisper: 1.6 } },
+          { k: "treasure", fog: [26, 18, 6], near: 1.6, far: 9, max: 0.86, band: 0.4, rv: 0.6,  fb: 0.4,  dl: 0.3,  vig: [8, 5, 0, 0.66],  tint: "rgb(236,206,150)",
+            dread: { silhouette: 2.2, behind: 1.2, knock: 0.6, blackout: 0.5, whisper: 1.2 } },
+          { k: "path",   fog: [4, 3, 2],    near: 0.5, far: 5.2, max: 0.97, band: 0.6, rv: 0.3,  fb: 0.5,  dl: 0.08, vig: [0, 0, 0, 0.88],  tint: "rgb(196,178,150)",
+            dread: { silhouette: 0.4, behind: 2.6, knock: 0.3, blackout: 1.4, whisper: 0.8 } },
+          { k: "lahit",  fog: [20, 12, 6],  near: 1.2, far: 8,   max: 0.9,  band: 0.4, rv: 0.85, fb: 0.5,  dl: 0.4,  vig: [10, 4, 0, 0.72], tint: "rgb(214,170,120)",
+            dread: { silhouette: 0.5, behind: 1.4, knock: 1.4, blackout: 0.4, whisper: 2.2 } }
         ];
         let zi = -1, pr = PROF[0], fs = [], vigC = null, props = [], tIn = 0, lastT = performance.now();
         let gust = 0, gustK = 1, dim = 0, dimT = 0, red = 0, black = 0, pres = 0, presT = 0, stillT = 0, lastPos = null, swapCd = 0;
@@ -12205,6 +12731,9 @@ window.HERO3D = (function () {
           if (pr.k === "flood") { c.fillStyle = `rgba(4,18,22,${0.12 + dim * 0.4})`; c.fillRect(0, 0, w, h); }
           if (pr.k === "ritual") { c.save(); c.globalCompositeOperation = "multiply"; c.fillStyle = `rgba(255,${(170 + 40 * Math.sin(t * 1.3)) | 0},${(150 + 40 * Math.sin(t * 1.3)) | 0},1)`; c.fillRect(0, 0, w, h); c.restore(); }
           if (pr.k === "altar") { c.fillStyle = `rgba(6,2,12,${0.18 + 0.08 * Math.sin(t * 0.4)})`; c.fillRect(0, 0, w, h); }
+          if (pr.k === "path") { c.fillStyle = `rgba(0,0,0,${0.14 + dim * 0.5})`; c.fillRect(0, 0, w, h); }
+          if (pr.k === "stair" && !lite) { const sg = c.createLinearGradient(0, horizon, 0, h); sg.addColorStop(0, "rgba(120,90,40,0)"); sg.addColorStop(1, `rgba(120,90,40,${(0.1 + 0.04 * Math.sin(t * 0.7)).toFixed(3)})`); c.fillStyle = sg; c.fillRect(0, horizon, w, h - horizon); }
+          if (pr.k === "lahit") { c.fillStyle = `rgba(10,4,0,${(0.12 + 0.05 * Math.sin(t * 0.3)).toFixed(3)})`; c.fillRect(0, 0, w, h); }
           if (pr.k === "temple" && !lite) { const g = c.createLinearGradient(0, 0, 0, horizon); g.addColorStop(0, "rgba(0,0,0,.5)"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(0, 0, w, horizon); }
           if (vigC) c.drawImage(vigC, 0, 0, w, h);
         }
@@ -12222,6 +12751,10 @@ window.HERO3D = (function () {
             case "flood": audio.noise(0, 8, 0.05, "lowpass", 260, 140, 3); d(0, 8, 0.05, "sine", 34.6, 34.4, 3); return 7.5;
             case "ritual": d(0, 5, 0.06, "sawtooth", 38.9, 38.5, 0.8); d(0, 5, 0.03, "square", 58.3, 58, 0.8); audio.noise(0, 5, 0.03, "bandpass", 400, 300, 1); return 4.6;
             case "altar": d(0, 10, 0.06, "sine", 30.9, 30.8, 4); d(0, 10, 0.02, "sawtooth", 61.7, 61.5, 4); d(2, 7, 0.008, "sine", 987.8, 986, 3); return 9.5;
+            case "stair": audio.noise(0, 8, 0.05, "bandpass", 260, 520, 3); d(0, 8, 0.05, "sine", 43.7, 43.5, 3); return 7.5;
+            case "treasure": d(0, 9, 0.045, "sine", 46.2, 46, 3.5); d(0.5, 8, 0.016, "triangle", 184.9, 184.5, 4); d(1.5, 6, 0.007, "sine", 1108.7, 1107, 3); return 8.5;
+            case "path": d(0, 10, 0.03, "sine", 27.5, 27.4, 4); return 12;
+            case "lahit": d(0, 10, 0.06, "sine", 32.7, 32.6, 4); d(0, 10, 0.025, "sawtooth", 49, 48.8, 4); d(2, 7, 0.008, "sine", 830.6, 829, 3); return 9.5;
             default: d(0, 7, 0.045, "sine", 41.2, 40.6, 3); return 11 + Math.random() * 5;   // giriş holü: neredeyse sessizlik
           }
         }
@@ -12237,6 +12770,10 @@ window.HERO3D = (function () {
             case "flood": if (r < 0.6) audio.fx({ ec: 1, rv: 1 }, () => audio.playDrip()); else audio.noise(0, 1.4, 0.06, "lowpass", 420, 120, 0.4); break;
             case "ritual": if (r < 0.35) audio.fx({ ec: 1 }, () => { for (let i = 0; i < 4; i++) audio.noise(i * 0.32, 0.08, 0.3, "bandpass", 420, 300, 0.01); }); else if (r < 0.7) audio.vox(0, 3, 0.035, 100, 96, "u"); else audio.playWhisper(0, 5, 0.06); break;
             case "altar": if (r < 0.6) audio.playWhisper(0, 4, 0.06); else audio.vox(0, 4, 0.03, 70, 60, "o"); break;
+            case "stair": if (r < 0.5) audio.noise(0, 3, 0.05, "highpass", 4200, 2600, 1.2); else if (r < 0.8) audio.playWhisper(0, 3, 0.05); else audio.playScrape(); break;
+            case "treasure": if (r < 0.4) audio.fx({ ec: 1, rv: 1 }, () => audio.tone(0, 2.5, 0.02, "sine", 2093 + r * 200, 2090, 0.8)); else if (r < 0.7) audio.playCreak(); else audio.playWhisper(0, 4, 0.05); break;
+            case "path": if (r < 0.5) audio.playBreath(0.1, 2, 1); else audio.playWhisper(0, 3, 0.04); break;
+            case "lahit": if (r < 0.45) audio.noise(0, 2.6, 0.06, "bandpass", 700, 300, 0.8); else if (r < 0.75) audio.vox(0, 3.5, 0.03, 82, 70, "u"); else audio.playWhisper(0, 4, 0.06); break;
             default: if (r < 0.35) audio.playDrip(); else if (r < 0.55) audio.playCreak(); break;   // holde çoğu zaman hiçbir şey
           }
         }
@@ -12271,7 +12808,12 @@ window.HERO3D = (function () {
           temple: { ad: "Lanetli tapınak",        root: 155.56, mq: "nikriz", bpm: 58, ney: 0.7,  oud: 0.3,  choir: 0.8,  drum: 0.3,  drone: 0.8,  vowel: "a", lp: 5000, pat: "temple2", rest: [4, 10], gong: 0.5 },
           flood:  { ad: "Su basmış geçitler",     root: 103.83, mq: "kurdi",  bpm: 40, ney: 0.25, oud: 0.15, choir: 0.5,  drum: 0.05, drone: 1.0,  vowel: "o", lp: 1100, pat: "slow",    rest: [8, 16], gong: 0.2 },
           ritual: { ad: "Ritüel odaları",         root: 116.54, mq: "nikriz", bpm: 76, ney: 0.35, oud: 0.5,  choir: 0.6,  drum: 0.7,  drone: 0.8,  vowel: "u", lp: 4200, pat: "ritual",  rest: [3, 7],  gong: 0.3 },
-          altar:  { ad: "Kâhinin sunağı",         root: 98.0,   mq: "saba",   bpm: 60, ney: 0.5,  oud: 0.35, choir: 1.0,  drum: 0.55, drone: 1.0,  vowel: "a", lp: 6500, pat: "royal",   rest: [3, 8],  gong: 0.6 }
+          altar:  { ad: "Kâhinin sunağı",         root: 98.0,   mq: "saba",   bpm: 60, ney: 0.5,  oud: 0.35, choir: 1.0,  drum: 0.55, drone: 1.0,  vowel: "a", lp: 6500, pat: "royal",   rest: [3, 8],  gong: 0.6 },
+          // ---- BÖLÜM 3 ----
+          stair:    { ad: "Kum merdiveni",          root: 130.81, mq: "hicaz",  bpm: 44, ney: 0.75, oud: 0.2,  choir: 0.35, drum: 0.08, drone: 0.85, vowel: "o", lp: 2400, pat: "slow",    rest: [7, 15], gong: 0.2 },
+          treasure: { ad: "Hazine odası",           root: 146.83, mq: "nikriz", bpm: 54, ney: 0.55, oud: 0.5,  choir: 0.7,  drum: 0.25, drone: 0.75, vowel: "a", lp: 6000, pat: "temple2", rest: [4, 10], gong: 0.45 },
+          path:     { ad: "Çocuk kralın yolu",      root: 110.0,  mq: "saba",   bpm: 38, ney: 0.3,  oud: 0.05, choir: 0.25, drum: 0.0,  drone: 1.0,  vowel: "u", lp: 900,  pat: "slow",    rest: [9, 18], gong: 0.1 },
+          lahit:    { ad: "Asıl lahit",             root: 98.0,   mq: "hicaz",  bpm: 50, ney: 0.45, oud: 0.3,  choir: 0.95, drum: 0.2,  drone: 1.0,  vowel: "a", lp: 4200, pat: "slow",    rest: [5, 11], gong: 0.6 }
         };
         // davul kalıpları (8'lik): G büyük davul, D düm, T tek, k hafif tek, z zil, - boş
         const PAT = {
@@ -12718,7 +13260,7 @@ window.HERO3D = (function () {
 
       // ================= HİKÂYE KARŞILAŞMALARI: dalga yok. Uyuyan, izleyen, takip eden mumyalar; mühürlü geçit; incelenecek izler =================
       const TALE = (() => {
-        const FLOOR = { a1: 1, a2: 1, b1: 1, c1: 1, d1: 1, e1: 1, f1: 1, g1: 1, h1: 1, i1: 1, j1: 1 };
+        const FLOOR = { a1: 1, a2: 1, b1: 1, c1: 1, d1: 1, e1: 1, f1: 1, g1: 1, h1: 1, i1: 1, j1: 1, k1: 1, l1: 1, m1: 1 };
         const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         const CH = [
           { // 1 · Giriş holü
@@ -12847,7 +13389,65 @@ window.HERO3D = (function () {
             clues: [
               { k: "crate", t: "Flaş ampulü sandığı", x: "Koç'un yedek malzemesi. İçinde film ve bir not: <i>“Fotoğraf gerçeği gösteriyor. Ötekiler yalan.”</i>", give: { film: 6 } }
             ]
+          },
+          // ---- BÖLÜM 3 · ÇOCUK KRAL: dışarıdan telsiz yok, olaylar not ve seslerle anlatılır ----
+          { // 11 · Kum merdiveni
+            sleep: ["mummy", "mummy", "scout"], watch: 1, need: 1, stalker: "mummy",
+            lockTx: (r, n) => `<h2>🕳 Aşağı inen geçit</h2><div class="paper">Basamakların dibini kum kapatmış. Kumun üstünde 1922 tarihli bir kazı işareti var; altına biri kömür kalemle yazmış:<br><br><i>“Günlüğümü bulan geçer. — E.L.”</i><br><br>Bu salonda Lisle'in günlük sayfasını ara (${r}/${n}).</div>`,
+            ev: {
+              "prog:0.2": { note: "<b>[SES]</b> Telsiz cızırdıyor. Kimse konuşmuyor. Sonra kendi nefesini duyuyorsun, bir saniye gecikmeli.", whisper: "...on yedi...", nt: 6500 },
+              "prog:0.55": { stalker: 1, dark: 1.4, note: "Basamaklardan biri ayağının altında çöktü. Kumun içinde bir el vardı." },
+              "doc:k1": { note: "Lisle de basamakları saymış. Sen saymamaya karar verdin. Ama saydın: on sekiz." },
+              "doc:k2": { thud: 1, whisper: "...on yedi numara...", ambush: ["mummy", "scout"], dark: 2 },
+              "wake": { note: "Kumdan sargılı biri doğruldu. Yüzünde kum akıyor." }
+            },
+            clues: [
+              { k: "bag", t: "Lisle'in çizim çantası", x: "Deri çanta, 1922. İçinde kömür kalemler ve yarım bir çizim: merdiven. Basamakların en altında, Lisle'in çizmediği bir figür; <b>sonradan</b>, başka bir kalemle eklenmiş." },
+              { k: "lamp", t: "1961 tarihli bekçi feneri", x: "Fenerin altına kazınmış: <i>H. ARAS · 1961</i>. Bekçi Halil Aras bu basamaklara inmiş. Pili hâlâ dolu, sanki dün takılmış.", give: { bat: 2 } }
+            ]
+          },
+          { // 12 · Hazine odası
+            sleep: ["heavy", "mummy", "anubis"], watch: 1, need: 0, exitAt: [11.5, 1.5],
+            lockTx: (r, n) => { const s = window.__KRAL ? window.__KRAL.sealN() : 0; return `<h2>🕳 Kuzey geçidi</h2><div class="paper">İki bekçi heykelinin arasındaki geçit kapalı. Taşın üstünde nekropol mührünün izi var; üç parçası eksik.<br><br><b>Nekropol mühürleri: ${s}/3</b>${n ? `<br>Belgeler: ${r}/${n}` : ""}<br><br><i>Bekçiler yalnızca mührü taşıyana yol verir.</i></div>`; },
+            ev: {
+              "prog:0.3": { watcher: 1, note: "Yaldızlı yatakların aslan başları seni izliyor. Gözleri boyalı, biliyorsun. Yine de.", nt: 5500 },
+              "doc:l1": { note: "“Harika şeyler.” Lisle bunu yazarken eli titremiş; mürekkep lekesi var." },
+              "doc:l2": { ambush: ["anubis", "mummy"], dark: 2.2, thud: 1, whisper: "...üçüncü..." },
+              "door": { thud: 1, note: "Gizli bölme açıldı. İçeriden kuru, ılık bir hava çıktı; sanki biri az önce burada nefes almış." },
+              "wake": { note: "Sandıkların arasından ağır bir şey kalktı. Altın tozları üstünden dökülüyor." }
+            },
+            clues: [
+              { k: "crate", t: "Kırık savaş arabası tekerleği", x: "Altın kaplamalı, altı parmaklı tekerlek. Parmaklardan biri kırık; kırık yerde taze bir el izi var. İzin sahibi bir <b>çocuk</b>." },
+              { k: "bag", t: "1961 tarihli doktor çantası", x: "İçinde sargı ve ilaç. Bir de kâğıda çizilmiş bir resim: piramit ve yanında küçük bir figür. Altında çocuk yazısıyla: <i>“DENİZ, 7 yaşında”</i>.", give: { med: 1 } }
+            ]
+          },
+          { // 13 · Çocuk kralın yolu
+            sleep: ["mummy", "scout"], need: 1,
+            lockTx: (r, n) => `<h2>🕳 Aşağı inen geçit</h2><div class="paper">Koridorun sonunu bir sıra baston kapatıyor; çaprazlama dizilmiş. Birinin üstüne bir kâğıt iliştirilmiş:<br><br><i>“Günlüğümü bulan geçer. — E.L.”</i><br><br>Bu salonda Lisle'in günlük sayfasını ara (${r}/${n}).</div>`,
+            ev: {
+              "prog:0.25": { note: "Burada meşale yok. Lambanın dairesinin dışında karanlık, duvarlardan daha yakın.", nt: 5500 },
+              "prog:0.6": { dark: 2, whisper: "...yavaş...", note: "Baston sesi durdu. Sen de durdun. Sonra yalnızca o devam etti." },
+              "doc:m1": { note: "Lisle haklıymış: koşunca yaklaşıyor." },
+              "doc:m2": { thud: 1, whisper: "...ağzımı aç...", dark: 1.8 },
+              "door": { note: "Bölme açıldı. Duvarın içinde yüzlerce baston dizili; biri eksik." }
+            },
+            clues: [
+              { k: "bones", t: "Yere düşmüş kamış", x: "Kısa bir kamış baston; bir çocuğun boyuna göre. Tutma yeri parlak, aşınmış. Daha az önce birinin elindeymiş gibi <b>ılık</b>." },
+              { k: "boot", t: "Bekçinin bot izleri", x: "Kumda ağır bot izleri; 1961 bekçi botu. İzler bir yerde bitiyor ve yerine küçük, çıplak ayak izleri başlıyor. Yanında bir şarjör düşmüş.", give: { pAmmo: 8 } }
+            ]
+          },
+          { // 14 · Asıl lahit
+            need: 0, noExit: 1, goalFn: () => (window.__KRAL ? window.__KRAL.goal() : "◆ Kanopik kavanozları bul"),
+            ev: {
+              "prog:0.15": { whisper: "...geri ver...", dark: 1.2, note: "Lahdin başında altın yüzlü biri duruyor. Kıpırdamıyor. Sana bakıyor.", nt: 6000 },
+              "doc:n1": { note: "Dört kavanoz: İsis, Neftis, Neith, Serket. Lisle'in son sayfası kumla dolu." }
+            },
+            clues: [
+              { k: "chalk", at: [21.5, 6.6], t: "Anubis türbesindeki büyülü tuğla", x: "Kil tuğlanın üstündeki yazıt: <i>“Kumun gizli odayı boğmasına engel olan benim.”</i><br><br>Tuğlanın arkasına başka bir el, yeni bir kalemle eklemiş: <i>“Kumu durduramadım. — H. A.”</i>" },
+              { k: "cam", t: "1922 tarihli fotoğraf makinesi", x: "Sehpalı, körüklü bir makine; lahde doğrultulmuş. Lisle'in değil. Hazne boş, ama yanında bir kutu yeni film duruyor.", give: { film: 6 } }
+            ]
           }
+
         ];
         const DOC_SAY = {
           a1: "Dört taşın sırası Arıkan'ın notunda. Kopyala Kuzgun, unutma.",
@@ -12864,7 +13464,7 @@ window.HERO3D = (function () {
         const F = () => { const t = T(); return t.f[state.wave] || (t.f[state.wave] = {}); };
         const chOf = (w) => CH[(w - 1) % CH.length];
         const rng = (s) => () => (s = (s * 9301 + 49297) % 233280) / 233280;
-        const floor = (x, y) => !!state.map[y] && state.map[y][x] === 0;
+        const floor = (x, y) => !!state.map[y] && state.map[y][x] === 0 && !(state._blkC && state._blkC[x + y * MAP_SIZE]);
         const facing = (p, e) => { const a = Math.atan2(e.y - p.y, e.x - p.x) - p.dir; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
         function bfs(sx, sy) {
           const N = MAP_SIZE, d = new Int16Array(N * N).fill(-1);
@@ -12887,7 +13487,8 @@ window.HERO3D = (function () {
           dist = bfs(Math.floor(info.start.x), Math.floor(info.start.y)); maxD = 1;
           for (const v of dist) if (v > maxD) maxD = v;
           const cells = cellsOf(dist), lore = LORE.objs.map((o) => [o.x, o.y]);
-          if (!ch.boss) {
+          if (ch.exitAt) exit = { x: ch.exitAt[0], y: ch.exitAt[1] };
+          else if (!ch.boss && !ch.noExit) {
             const c = cells.filter(([x, y]) => away(x, y, lore, 2.5)).sort((a, b) => b[2] - a[2])[0];
             if (c) exit = { x: c[0] + 0.5, y: c[1] + 0.5 };
           }
@@ -12895,6 +13496,7 @@ window.HERO3D = (function () {
           if (exit) used.push([exit.x, exit.y]);
           const pool = cells.filter(([x, y, d]) => d > 3 && wallSide(x, y)).map((c) => [r(), c]).sort((a, b) => a[0] - b[0]).map((a) => a[1]);
           (ch.clues || []).forEach((cl, i) => {
+            if (cl.at) { used.push([cl.at[0], cl.at[1]]); clues.push({ t: "clue", i, k: cl.k, x: cl.at[0], y: cl.at[1] }); return; }
             const lo = maxD * (0.15 + 0.6 * i / Math.max(1, ch.clues.length));
             const c = pool.find(([x, y, d]) => d >= lo && away(x, y, used, 3.5)) || pool.find(([x, y]) => away(x, y, used, 2));
             if (!c) return;
@@ -13079,6 +13681,7 @@ window.HERO3D = (function () {
           if (ev.stalker && !f.stOn) { f.stOn = 1; f.stT = 3; }
           if (ev.ambush) ambush(ev.ambush);
           if (ev.say) RADIO.send(ev.say, ev.sd || 1);
+          if (ev.note && window.__KRAL) window.__KRAL.note(ev.note, ev.nt);
         }
         function docsNeed() {
           const ch = chOf(state.wave), d = LORE.data(state.player);
@@ -13230,7 +13833,7 @@ window.HERO3D = (function () {
           if (!f.open) {
             const [r, n] = docsNeed();
             audio.noise(0, 0.4, 0.3, "lowpass", 500, 120, 0.05);
-            return LORE.show(() => `<h2>🕳 Aşağı inen geçit</h2><div class="paper">Basamakların ağzını oymalı bir taş mühür kapatıyor. Kenarına biri kurşun kalemle yazmış:<br><br><i>“Notlarımı bulan geçer. — S.A.”</i><br><br>Bu salonda Arıkan'ın notlarını ara (${r}/${n}).</div>`);
+            return LORE.show(() => chOf(state.wave).lockTx ? chOf(state.wave).lockTx(r, n) : `<h2>🕳 Aşağı inen geçit</h2><div class="paper">Basamakların ağzını oymalı bir taş mühür kapatıyor. Kenarına biri kurşun kalemle yazmış:<br><br><i>“Notlarımı bulan geçer. — S.A.”</i><br><br>Bu salonda Arıkan'ın notlarını ara (${r}/${n}).</div>`);
           }
           if (secretsLeft() && performance.now() - armT > 4000) { armT = performance.now(); return showToast("BU SALONDA İNCELENMEMİŞ İZLER VAR · YİNE DE İNMEK İÇİN TEKRAR [V]", 2600); }
           descend();
@@ -13307,7 +13910,7 @@ window.HERO3D = (function () {
           // mühür çözüldü mü?
           if (exit && !f.open) {
             const [r, n] = docsNeed();
-            if (r >= n) {
+            if (r >= n && (!window.__KRAL || window.__KRAL.ok())) {
               f.open = 1;
               if (n > 0) { audio.noise(0, 1.8, 0.45, "lowpass", 420, 90, 0.3); audio.tone(0, 1.5, 0.25, "sine", 55, 34, 0.2); showToast("GEÇİDİN MÜHRÜ ÇÖZÜLDÜ", 2200); RADIO.send("Kuzgun, notlardaki işaretler mühürle eşleşiyor. Basamaklar açık; hazır olduğunda in.", 1.5); }
             }
@@ -13331,10 +13934,11 @@ window.HERO3D = (function () {
         }
         function goal() {
           const ch = chOf(state.wave), f = F();
-          if (ch.boss) return ch.goal;
+          if (ch.boss || ch.noExit) return ch.goalFn ? ch.goalFn() : ch.goal;
+          { const kg = window.__KRAL ? window.__KRAL.goal() : ""; if (kg) return kg; }
           if (!exit) return "◆ Salonu araştır";
           const [r, n] = docsNeed();
-          if (!f.open) return `◆ Arıkan'ın notları ${r}/${n}`;
+          if (!f.open) return `◆ ${state.wave >= 11 ? "Lisle'in günlüğü" : "Arıkan'ın notları"} ${r}/${n}`;
           return f.exit ? "◆ Geçide in [V]" : "◆ Aşağı inen geçidi bul";
         }
         function prog() {
@@ -13445,6 +14049,12 @@ window.HERO3D = (function () {
       // Kamera [5] (24 poz, gizli izleri yalnız fotoğraf gösterir), 1985 ses kasetleri, değişen hiyeroglifler,
       // gerçeklik bozulmaları, arkada beliren gölgeler, bakılmayınca yer değiştiren heykeller, su basmış geçitler,
       // planı değişen ritüel odaları ve Sessiz Kâhin.
+      // Bölüm 3 salonlarının günlük satırları (sonsuz moddaki eski satırlar bunlardan sonra gelir)
+      LOGS.splice(10, 0,
+        "<b>[GÜNLÜK · E. LISLE · 1922]</b> Kumun altında basamaklar var. Saydım: on altı. Ertesi sabah yeniden saydım: on yedi.",
+        "<b>[DUVAR YAZITI]</b> Çakal ve dokuz bağlı esir. Mührü kıran, bekçinin yerini alır.",
+        "<b>[GÜNLÜK · E. LISLE]</b> Burada meşale yok. Arkamdan bir baston sesi geliyor. Dönüp bakmıyorum.",
+        "<b>[LAHİT YAZITI]</b> Dört kavanoz yerine dönerse kral uyur. Dönmezse kral yürür.");
       const SIR = (() => {
         const R = Math.random, TAU = Math.PI * 2;
         const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -13516,13 +14126,38 @@ window.HERO3D = (function () {
           { t: "Kâhinin yazıtı", g: [[2, 7], [2, 7, 2], [2, 2, 2], [6, 2, 6]], v: ["“Kâhin konuşmaz, yalnızca dinler.”", "“Kâhin seni dinliyor.”", "“Kâhin adını biliyor.”", "“DENİZ”"] }
         ];
         const ALTARS = [[7.5, 1.6], [17.5, 1.6], [7.5, 20.7], [17.5, 20.7]];
+        // ---- BÖLÜM 3 · ÇOCUK KRAL: kamera izleri, değişen yazıtlar, kasetler (dışarıdan ses yok; kayıtların hepsi eski) ----
+        MARKS.push(
+          [{ k: "steps", t: "Basamaklardaki çocuk izleri", x: "Fotoğrafta her basamağın kumunda küçük, çıplak ayak izleri var. Yukarı çıkıyorlar. Hiçbiri aşağı inmiyor." },
+           { k: "door", t: "Sandığın altındaki kapak", x: "Karede on yedi numaralı sandığın altında bir kapak çizgisi var. Sandığı itince kumun altında bir oyuk açıldı.", st: { give: { ammo: 4, film: 3 } } }],
+          [{ k: "figure", t: "Bekçilerin arasındaki üçüncü", x: "Flaşta iki bekçi heykelinin arasında üçüncü, kısa bir figür var. Yüzünde altın yok; yüzünde <b>süzgeçli bir maske</b> var." },
+           { k: "door", t: "Yatağın arkasındaki niş", x: "Fotoğrafta aslan başlı yatağın arkasındaki duvar yok; yerinde bir niş görünüyor.", st: { give: { med: 1, pAmmo: 6 }, tape: "t15" } }],
+          [{ k: "fingers", t: "Duvardaki küçük el izleri", x: "Karanlıkta görmediğin onlarca el izi; hepsi bir çocuk eli. Duvarın boyunca, senin yürüdüğün yükseklikte, <b>senin yönünde</b> ilerliyorlar." },
+           { k: "glyph", t: "Ağız açma yazıtı", x: "Flaşta parlayan bir satır: <i>“Ağzı açılan konuşur.”</i> Altındaki taş gevşek.", st: { give: { bat: 1, film: 3 } } }],
+          [{ k: "face", t: "Lahdin içindeki yüz", x: "Fotoğrafta kapak kapalı, ama kuvarsit taşın içinden bir yüz bakıyor. Altın değil. Bir gaz maskesi." },
+           { k: "door", t: "Türbenin altındaki boşluk", x: "Karede Anubis türbesinin altında karanlık bir aralık var. Elini uzattın; içeride kuru bir bant makarası duruyordu.", st: { give: { ammo: 4, film: 3 }, tape: "t17" } }]
+        );
+        GLYPH.push(
+          { t: "Merdiven yazıtı", g: [[4, 1], [4, 1, 0], [4, 4], [6]], v: ["“On altı basamak.”", "“On yedi basamak.”", "“Basamaklar inene göre sayılır.”", "“Sen kaçıncısın?”"] },
+          { t: "Mühür yazıtı", g: [[5, 6], [5, 6, 6], [6, 6, 6], [2]], v: ["Çakal ve dokuz bağlı esir.", "Çakal ve on bağlı esir.", "Esirlerden biri ipini çözmüş.", "Çakalın gözü sana dönük."] },
+          { t: "Ağız açma kabartması", g: [[3, 0], [3, 2], [2, 2], [6, 2]], v: ["Rahip, mumyanın ağzına keskiyle dokunuyor.", "Mumyanın ağzı açık.", "Mumyanın ağzı konuşuyor; söz yazıtın dışına taşmış.", "Rahibin yüzünde bir maske var. Senin maskenden."] },
+          { t: "Lahit yazıtı", g: [[3, 5], [3, 5, 7], [7, 7], []], v: ["“Kral burada uyur.”", "“Kral burada uyumaz.”", "“Kral yürür.”", "Yazıt kazınmış. Yerinde yeni çizikler: 47."] }
+        );
+        Object.assign(TAPES, {
+          t14: { m: 10, who: "E. LISLE · FONOGRAF SİLİNDİRİ", date: "04.12.1922", lines: ["(Cızırtı. Bir İngiliz aksanı, fısıltıyla.)", "Basamakları bir kez daha saydım. Bu sefer kayda alıyorum ki biri inansın.", "Bir... iki... (uzun sessizlik) ...on yedi. On sekiz. Biri benimle birlikte sayıyor."] },
+          t15: { m: 11, who: "HALİL ARAS · MAKARALI BANT", date: "13.10.1961", lines: ["Bekçi Aras. Kayıt Merkez için.", "Oğlum hazine odasında kayboldu. Bir saat sonra buldum; bekçi heykellerinin arasında oturuyordu.", "Ne gördüğünü sordum. ‘Maskeli adam bana baston verdi’ dedi."] },
+          t16: { m: 12, who: "BİLİNMEYEN · SİLİNDİR", date: "—", lines: ["(Kuru bir baston sesi. Tak. Sürt. Tak.)", "(Çok yakından küçük bir çocuk sesi, anlaşılmayan bir dilde sayıyor.)", "(Sayma sonunda Türkçe bir kelimede bitiyor: ‘...Deniz.’)"] },
+          t17: { m: 13, who: "KUZGUN", date: "—", lines: ["Bu benim sesim. Bunu hiç kaydetmedim.", "Lahit boş. Lahit hep boştu.", "Fotoğraftaki benim. Ben buraya ilk kez gelmiyorum."] }
+        });
+        Object.assign(OPEN_TAPES, { 10: ["t14"], 11: [], 12: ["t16"], 13: [] });
+
 
         // ---------------- salon kurulumu ----------------
         let W = 0, objs = [], marks = [], statues = [], shade = null, wake = null, near = null, prevV = false, prev5 = false;
         let camCd = 0, chipT = 0, senseT = 0, distT = 160 + R() * 120, shadeT = 90, statueT = 0, flowT = 0, flow = null, shiftCd = 30, shiftV = 0, stepAcc = 0, lastXY = null, splashT = 0;
         let lastRadio = "", mirrorT = 0, mirrorOn = false;
         const N = MAP_SIZE;
-        const floorAt = (x, y) => !!state.map[y] && state.map[y][x] === 0;
+        const floorAt = (x, y) => !!state.map[y] && state.map[y][x] === 0 && !(state._blkC && state._blkC[x + y * MAP_SIZE]);
         function bfs(sx, sy) {
           const d = new Int16Array(N * N).fill(-1); if (!floorAt(sx, sy)) return d;
           const q = [sx + sy * N]; d[q[0]] = 0;
@@ -13553,9 +14188,15 @@ window.HERO3D = (function () {
           for (const id of OPEN_TAPES[m] || []) { const o = take(0.5); if (o) objs.push(Object.assign(o, { t: "s_tape", id })); }
           for (const mk of marks) if (mk.mk.st && d.ph[mk.key]) objs.push({ t: "s_stash", x: mk.x, y: mk.y, key: mk.key, mk: mk.mk });
           if (m === 6) placeStatues(st, r, used);
+          if (m === 11) placeKa();
           if (m === 9) ALTARS.forEach(([x, y], i) => objs.push({ t: "s_altar", x, y, i }));
           if (m === 9 && !d.al[w]) d.al[w] = [0, 0, 0, 0];
           flow = null; flowT = 0;
+        }
+        // Bölüm 3 · Hazine Odası: kapının iki yanındaki siyah-altın ka bekçileri (bakmadığında yer değiştirir)
+        function placeKa() {
+          const k = state.mapInfo && state.mapInfo.k; if (!k || !k.ka) return;
+          for (const [x, y] of k.ka) { const o = { x, y, t: "s_statue", face: Math.PI / 2, ka: true, mask: false, seenT: 0, unseen: 0, moved: 0, close: 0 }; statues.push(o); objs.push(o); }
         }
         function placeStatues(st, r, used) {
           const pick = [];
@@ -13771,7 +14412,7 @@ window.HERO3D = (function () {
 
         // ---------------- gerçeklik bozulmaları ----------------
         const RS = RADIO.send.bind(RADIO);
-        RADIO.send = function (text, ...rest) { if (typeof text === "string" && !text.startsWith("…Bunu az önce")) lastRadio = text; return RS(text, ...rest); };
+        RADIO.send = function (text, ...rest) { if (typeof text === "string" && !text.startsWith("…Bunu az önce") && state.wave < 11) lastRadio = text; return RS(text, ...rest); };
         function distortion() {
           const d = D(), ev = d.ev[W] || (d.ev[W] = {}), m = mOf(W);
           const pool = ["mirror", "repeat", "wrong", "clock"].filter((k) => !ev[k]);
@@ -13783,10 +14424,10 @@ window.HERO3D = (function () {
             setTimeout(() => RADIO.send("Kuzgun, kameranın görüntüsü ters döndü. Sol sağ oldu. ...Şimdi düzeldi mi?", 0), 5800);
           } else if (k === "repeat") {
             if (!lastRadio) return false;
-            RS(lastRadio, 0.2);
+            RADIO._ok = true; RS(lastRadio, 0.2); RADIO._ok = false;   // Bölüm 3'te bile: imkânsız bir tekrar
             setTimeout(() => RS("…Bunu az önce söyledim mi? Kuzgun, saatim üç dakika geri gitti.", 0), 7000);
           } else if (k === "wrong") {
-            const other = (m + 1 + ((R() * (MAPS.length - 1)) | 0)) % Math.min(MAPS.length, m >= 6 ? 10 : 6);
+            const other = m >= 10 ? 10 + ((m - 9 + ((R() * 3) | 0)) % 4) : (m + 1 + ((R() * (MAPS.length - 1)) | 0)) % Math.min(MAPS.length, m >= 6 ? 10 : 6);
             showToast(`${hallLabel(other + 1)} · ${MAPS[other].name}`, 2300);
             snd(() => audio.playWhisper(0, 2, 0.05));
             setTimeout(() => { if (state.mode === "playing") showToast(`${hallLabel(W)} · ${state.mapInfo.name}`, 1800); }, 3200);
@@ -14037,7 +14678,7 @@ window.HERO3D = (function () {
         const IMG = { st: statueImg(false), mk: statueImg(true) };
         // ---- gerçekçi heykel: taş firavun heykeli bir kez 3B olarak (ışın yürütme) 5 açıdan çizilir, 3 açı aynalanır ----
         const STW = 160, STH = 320, STU = 2.05;   // görüntü: 2.05 birim boy
-        const STF = [[], []];
+        const STF = [[], [], []];
         const ST3 = (() => {
           const hyp = Math.hypot;
           const cap = (px, py, pz, ax, ay, az, bx, by, bz, r) => { const bax = bx - ax, bay = by - ay, baz = bz - az, pax = px - ax, pay = py - ay, paz = pz - az; const h = Math.max(0, Math.min(1, (pax * bax + pay * bay + paz * baz) / (bax * bax + bay * bay + baz * baz))); return hyp(pax - bax * h, pay - bay * h, paz - baz * h) - r; };
@@ -14107,7 +14748,7 @@ window.HERO3D = (function () {
                 let zc = 0.5, dmin = 9, hit = false, x = 0, z = 0;
                 for (let s = 0; s < 64 && zc > -0.5; s++) {
                   x = uu * cs + zc * sn; z = -uu * sn + zc * cs;
-                  const d = sdf(x, v, z, job.m);
+                  const d = sdf(x, v, z, job.m === 1);
                   if (d < dmin) dmin = d;
                   if (d < 0.0012) { hit = true; break; }
                   zc -= Math.max(d * 0.85, 0.0015);
@@ -14117,17 +14758,17 @@ window.HERO3D = (function () {
                   continue;
                 }
                 const y = v, e = 0.0025;
-                let nx = sdf(x + e, y, z, job.m) - sdf(x - e, y, z, job.m), ny = sdf(x, y + e, z, job.m) - sdf(x, y - e, z, job.m), nz = sdf(x, y, z + e, job.m) - sdf(x, y, z - e, job.m);
+                let nx = sdf(x + e, y, z, job.m === 1) - sdf(x - e, y, z, job.m === 1), ny = sdf(x, y + e, z, job.m === 1) - sdf(x, y - e, z, job.m === 1), nz = sdf(x, y, z + e, job.m === 1) - sdf(x, y, z - e, job.m === 1);
                 const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
                 let ao = 0;
-                for (let k = 1; k <= 4; k++) { const hh = 0.012 * k * k; ao += (hh - sdf(x + nx * hh, y + ny * hh, z + nz * hh, job.m)) / (k * k); }
+                for (let k = 1; k <= 4; k++) { const hh = 0.012 * k * k; ao += (hh - sdf(x + nx * hh, y + ny * hh, z + nz * hh, job.m === 1)) / (k * k); }
                 ao = Math.max(0.25, Math.min(1, 1 - ao * 9));
                 // görüntü uzayında normal
                 const vx = nx * cs - nz * sn, vz = nx * sn + nz * cs;
                 const dif = Math.max(0, vx * Lx + ny * Ly + vz * Lz), sky = 0.5 + 0.5 * ny, rim = Math.pow(Math.max(0, 1 - vz), 3) * 0.18;
                 // taş rengi: kireçtaşı, lekeler, çatlaklar, dipte kir
                 const mo = n3(x * 6, y * 6, z * 6), fi = n3(x * 38, y * 38, z * 38);
-                let ar = 0.86, ag = 0.67, ab = 0.36, gold = 0;   // sarı kumtaşı
+                let ar = 0.86, ag = 0.67, ab = 0.36, gold = 0, res = 0;   // sarı kumtaşı
                 if (y < 0.205) { ar = 0.6; ag = 0.47; ab = 0.3; }   // kaide
                 const tone = (0.82 + mo * 0.32) * (0.9 + fi * 0.18) * (y < 0.4 ? 0.72 + (y / 0.4) * 0.28 : 1);
                 ar *= tone; ag *= tone; ab *= tone;
@@ -14146,20 +14787,31 @@ window.HERO3D = (function () {
                   const rr = Math.hypot(x, (y - 1.4) * 1.3);
                   if (rr > 0.1 && rr < 0.24) { const band = Math.floor((rr - 0.1) / 0.028); PS(...[[0.12, 0.24, 0.55, 0], [0.66, 0.16, 0.1, 0], [0.92, 0.7, 0.2, 1], [0.1, 0.42, 0.36, 0], [0.92, 0.7, 0.2, 1]][band % 5]); }
                 }
+                if (job.m === 2) {   // Tutankamon'un ka bekçisi: parlak siyah reçine gövde; altın başlık, gerdanlık, etek ve sandalet
+                  const gl = (r, g, b) => { ar = r; ag = g; ab = b; gold = 1; res = 0; };
+                  ar = 0.05 + mo * 0.03; ag = 0.045 + mo * 0.025; ab = 0.04 + mo * 0.02; gold = 0; res = 1;
+                  if (y < 0.205) { ar = 0.07; ag = 0.06; ab = 0.05; res = 1; if (y > 0.18) gl(0.9, 0.7, 0.26); }
+                  if (onHead && !face) gl(0.95, 0.74, 0.26);
+                  if (y > 1.2 && y < 1.37 && z > 0.04 && !face) { const rr = Math.hypot(x, (y - 1.4) * 1.3); if (rr > 0.1 && rr < 0.24) gl(0.93, 0.72, 0.25); }
+                  if (y > 0.6 && y < 0.93 && z > -0.03) { gl(0.92, 0.7, 0.24); if (Math.abs(x) < 0.05 && z > 0.08) { ar = 0.8; ag = 0.58; ab = 0.18; } }
+                  if (y > 0.205 && y < 0.24) gl(0.9, 0.7, 0.25);
+                  if (face && y > 1.4) { ar = 0.05; ag = 0.045; ab = 0.04; gold = 0; res = 1; const ey = Math.min(Math.hypot((x - 0.033) / 1.7, y - 1.549), Math.hypot((x + 0.033) / 1.7, y - 1.549)); if (ey < 0.016) { ar = 0.93; ag = 0.92; ab = 0.86; res = 0; } if (ey < 0.007) { ar = 0.03; ag = 0.03; ab = 0.03; } if (ey >= 0.016 && ey < 0.021) gl(0.9, 0.7, 0.25); }
+                  if (y < 1.45 && y > 1.32 && Math.abs(x) < 0.03 && z > 0.07) gl(0.9, 0.7, 0.24);
+                }
                 {   // asa, harman döveni ve ureus: altın, lacivert halkalı
                   const dg = Math.min(cap(x, y, z, -0.06, 1.17, 0.215, -0.17, 1.44, 0.2, 0.013), cap(x, y, z, -0.17, 1.44, 0.2, -0.12, 1.485, 0.205, 0.013), cap(x, y, z, 0.06, 1.11, 0.22, 0.18, 1.42, 0.2, 0.012), cap(x, y, z, 0.18, 1.42, 0.2, 0.24, 1.3, 0.21, 0.009), cap(x, y, z, 0.18, 1.42, 0.2, 0.25, 1.33, 0.17, 0.009), cap(x, y, z, 0.18, 1.42, 0.2, 0.21, 1.29, 0.23, 0.009), cap(x, y, z, 0, 1.64, 0.1, 0, 1.685, 0.095, 0.012));
                   if (dg < 0.006) { if (Math.sin(y * 160) > 0.55) { ar = 0.12; ag = 0.22; ab = 0.52; gold = 0; } else { ar = 0.95; ag = 0.74; ab = 0.24; gold = 1; } }
                 }
-                if (job.m && gas(x, y, z) < 0.004) { ar = 0.17; ag = 0.17; ab = 0.15; }   // maske: kararmış lastik
+                if (job.m === 1 && gas(x, y, z) < 0.004) { ar = 0.17; ag = 0.17; ab = 0.15; }   // maske: kararmış lastik
                 const li = (0.1 + 0.92 * dif + 0.16 * sky) * ao + rim;
-                const sp = gold ? Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 8) * 0.45 : Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 18) * 0.05;
-                px[o] = Math.min(255, (ar * li + sp) * 255); px[o + 1] = Math.min(255, (ag * li + sp * 0.85) * 255); px[o + 2] = Math.min(255, (ab * li + sp * 0.5) * 255); px[o + 3] = 255;
+                const sp = res ? Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 14) * 0.3 : gold ? Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 8) * 0.45 : Math.pow(Math.max(0, vz * 0.7 + ny * 0.3), 18) * 0.05;
+                px[o] = Math.min(255, (ar * li + sp) * 255); px[o + 1] = Math.min(255, (ag * li + sp * (res ? 0.98 : 0.85)) * 255); px[o + 2] = Math.min(255, (ab * li + sp * (res ? 0.94 : 0.5)) * 255); px[o + 3] = 255;
               }
             }
           }
           function build() {
             const jobs = [];
-            for (const m of [0, 1]) for (let k = 0; k <= 4; k++) jobs.push([m, k]);
+            for (const m of [0, 1, 2]) for (let k = 0; k <= 4; k++) jobs.push([m, k]);
             let cur = null;
             const step = () => {
               const t0 = performance.now();
@@ -14184,7 +14836,7 @@ window.HERO3D = (function () {
         function statueFrame(o) {
           const p = P(); let a = Math.atan2(p.y - o.y, p.x - o.x) - (o.face || 0);
           a = ((a % TAU) + TAU) % TAU;
-          const k = Math.round(a / (Math.PI / 4)) % 8, src = k <= 4 ? k : 8 - k, img = STF[o.mask ? 1 : 0][src];
+          const k = Math.round(a / (Math.PI / 4)) % 8, src = k <= 4 ? k : 8 - k, img = (STF[o.ka ? 2 : o.mask ? 1 : 0] || STF[0])[src] || STF[0][src];
           return img ? { img, flip: k > 4 } : null;
         }
         function statueLight(o, dd) {
@@ -14292,11 +14944,11 @@ window.HERO3D = (function () {
           const calm = !state.enemies.some((e) => e.aware || e.isBoss) && !state.sand;
           if ((shadeT -= dt) <= 0) { shadeT = (m >= 6 ? 80 : 260) + R() * 90; if (calm && !shade) spawnShade(); }
           if ((distT -= dt) <= 0) { distT = 210 + R() * 150; if (calm && (!window.__DIR || window.__DIR.canSmall("sir"))) { if (distortion() && window.__DIR) window.__DIR.did("sir"); } }
-          if (m === 6) statueTick(dt);
+          if (m === 6 || m === 11) statueTick(dt);
           if (state.mapInfo && state.mapInfo.water) waterTick(dt);
           if (m === 8) shiftTick(dt);
           // etkileşim (öbür istemler açıkken susar)
-          const busy = ["tale-prompt", "lore-prompt"].some((id) => { const el = document.getElementById(id); return el && el.style.display === "block"; });
+          const busy = ["tale-prompt", "lore-prompt", "kral-prompt"].some((id) => { const el = document.getElementById(id); return el && el.style.display === "block"; });
           near = busy || LORE.isOpen() ? null : findNear();
           if (vEdge && near) act();
           const lab = near ? label(near) : "";
@@ -14304,6 +14956,562 @@ window.HERO3D = (function () {
         }
         window.__KESIF = { D, marks: () => marks, objs: () => objs, statues: () => statues, shoot, distortion, spawnShade, playTape, readGlyph, ORACLE, shiftV: () => shiftV, set: (k, v) => { if (k === "distT") distT = v; if (k === "shadeT") shadeT = v; if (k === "shiftCd") shiftCd = v; } };
         return { tick, addFilm, think: (...a) => ORACLE.think(...a), hurt: (e, d) => ORACLE.hurt(e, d), died: () => ORACLE.died() };
+      })();
+
+      // ================= BÖLÜM 3 · ÇOCUK KRAL: salon mekanikleri =================
+      // Kum Merdiveni: 1922 gaz lambaları (ışık verir, ama kumda uyuyanları uyandırır)
+      // Hazine Odası: üç nekropol mührü parçası; ka bekçileri bakmadığında yer değiştirir
+      // Çocuk Kralın Yolu: arkandan gelen baston sesi (koşarsan yaklaşır, yavaş yürürsen uzaklaşır)
+      // Asıl Lahit: dört kanopik kavanoz ritüeli; altın maskeli bekçi yalnızca bakmadığında yürür, kurşun işlemez
+      // Dışarıdan telsiz yok: anlatım günlük, yazıt, eşya ve seslerle sürer.
+      const KRAL = (() => {
+        const TAU = Math.PI * 2, R = Math.random, N = MAP_SIZE;
+        const P = () => state.player;
+        const mOf = (w) => (w - 1) % MAPS.length;
+        const D = () => { const p = P(); if (!p.kral) p.kral = { lamp: {}, seal: {}, jar: {}, put: {}, cane: {}, done: {}, ev: {} }; return p.kral; };
+        const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const facing = (p, o) => Math.abs(ang(Math.atan2(o.y - p.y, o.x - p.x) - p.dir));
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        const snd = (fn) => { try { if (audio.ensureContext()) fn(); } catch (_) {} };
+        const at = (o) => { const p = P(), a = ang(Math.atan2(o.y - p.y, o.x - p.x) - p.dir); return { pan: Math.max(-1, Math.min(1, Math.sin(a))) * 0.9, lp: Math.abs(a) > 1.9 ? 1200 : 0, rv: 1 }; };
+        const K = () => (state.mapInfo && state.mapInfo.k) || null;
+        const cnt = (a) => (a || []).filter(Boolean).length;
+        const save = () => { if (state.mode === "playing" || state.mode === "paused") saveGame(true); };
+        const shake = () => { const st = document.getElementById("game-stage"); if (!st) return; st.classList.remove("shake"); void st.offsetWidth; st.classList.add("shake"); };
+        const GODS = ["İsis", "Neftis", "Neith", "Serket"];
+        let W = 0, objs = [], props = null, near = null, prevV = false, cane = null, ritual = null, lastP = null, noteT = 0, flowM = null, flowMT = 0;
+
+        // ---------------- gerçekçi eşya resimleri (bir kez çizilir) ----------------
+        const cv = (w, h, fn) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); fn(x, w, h); return c; };
+        function grain(x, w, h, a, seed) {
+          let s = seed || 7; const im = x.getImageData(0, 0, w, h), d = im.data;
+          for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; s = (s * 9301 + 49297) % 233280; const v = (s / 233280 - 0.5) * a; d[i] += v; d[i + 1] += v; d[i + 2] += v * 0.9; }
+          x.putImageData(im, 0, 0);
+        }
+        function lampImg(on) {   // 1922 rüzgâr lambası: ezik teneke depo, isli cam, tel kafes
+          return cv(72, 128, (x, w, h) => {
+            let g = x.createLinearGradient(10, 0, 62, 0); g.addColorStop(0, "#2c2418"); g.addColorStop(0.35, "#8a7650"); g.addColorStop(0.55, "#b09a68"); g.addColorStop(1, "#30281a");
+            x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.ellipse(36, 120, 26, 5, 0, 0, TAU); x.fill();
+            x.fillStyle = g; x.beginPath(); x.ellipse(36, 110, 26, 11, 0, 0, TAU); x.fill(); x.fillRect(10, 96, 52, 14);
+            x.beginPath(); x.ellipse(36, 96, 26, 7, 0, 0, TAU); x.fill();
+            x.fillStyle = "rgba(0,0,0,.25)"; x.fillRect(10, 103, 52, 2);
+            g = x.createLinearGradient(14, 0, 58, 0); g.addColorStop(0, "rgba(190,200,190,.2)"); g.addColorStop(0.3, "rgba(240,245,235,.45)"); g.addColorStop(0.5, "rgba(200,210,200,.14)"); g.addColorStop(1, "rgba(150,160,150,.28)");
+            x.fillStyle = g; x.beginPath(); x.moveTo(26, 92); x.bezierCurveTo(8, 80, 10, 52, 28, 42); x.lineTo(44, 42); x.bezierCurveTo(62, 52, 64, 80, 46, 92); x.closePath(); x.fill();
+            if (on) {
+              const fg = x.createRadialGradient(36, 72, 1, 36, 70, 18); fg.addColorStop(0, "rgba(255,252,225,1)"); fg.addColorStop(0.35, "rgba(255,205,95,.95)"); fg.addColorStop(1, "rgba(255,120,20,0)");
+              x.fillStyle = fg; x.beginPath(); x.ellipse(36, 70, 10, 17, 0, 0, TAU); x.fill();
+              x.fillStyle = "rgba(255,190,90,.22)"; x.beginPath(); x.moveTo(26, 92); x.bezierCurveTo(8, 80, 10, 52, 28, 42); x.lineTo(44, 42); x.bezierCurveTo(62, 52, 64, 80, 46, 92); x.closePath(); x.fill();
+            } else { x.fillStyle = "#1a1208"; x.fillRect(33, 80, 6, 9); x.fillStyle = "rgba(30,22,12,.4)"; x.fillRect(18, 52, 36, 26); }
+            x.strokeStyle = "#3a3020"; x.lineWidth = 2;
+            for (const xx of [18, 36, 54]) { x.beginPath(); x.moveTo(xx, 92); x.quadraticCurveTo(xx - (36 - xx) * 0.3, 66, xx + (36 - xx) * 0.35, 42); x.stroke(); }
+            g = x.createLinearGradient(20, 0, 52, 0); g.addColorStop(0, "#2a2216"); g.addColorStop(0.5, "#9a8656"); g.addColorStop(1, "#2a2216");
+            x.fillStyle = g; x.fillRect(22, 32, 28, 10); x.beginPath(); x.ellipse(36, 32, 14, 5, 0, 0, TAU); x.fill(); x.fillRect(31, 22, 10, 10);
+            x.strokeStyle = "#5a4a30"; x.lineWidth = 2.5; x.beginPath(); x.moveTo(12, 100); x.bezierCurveTo(2, 28, 70, 28, 60, 100); x.stroke();
+            x.fillStyle = "rgba(255,255,255,.45)"; x.fillRect(22, 50, 2, 26);
+            x.fillStyle = "rgba(40,28,14,.8)"; x.font = "bold 8px Georgia"; x.textAlign = "center"; x.fillText("E.L.", 36, 108);
+            grain(x, w, h, 18, on ? 5 : 9);
+          });
+        }
+        const IMG = {
+          lampOff: lampImg(false), lampOn: lampImg(true),
+          crate: cv(128, 100, (x, w, h) => {   // 1922 kazı sandığı
+            for (let i = 0; i < 6; i++) { const g = x.createLinearGradient(0, 10 + i * 14.5, 0, 24 + i * 14.5); g.addColorStop(0, i % 2 ? "#7a5a34" : "#6c4e2c"); g.addColorStop(1, "#4a3420"); x.fillStyle = g; x.fillRect(6, 10 + i * 14.5, 116, 14); x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(6, 23 + i * 14.5, 116, 1.5); }
+            x.fillStyle = "#3a2814"; x.fillRect(6, 10, 10, 88); x.fillRect(112, 10, 10, 88); x.fillRect(6, 10, 116, 6);
+            x.fillStyle = "#1e140a"; for (const [a, b] of [[11, 14], [117, 14], [11, 94], [117, 94], [11, 54], [117, 54]]) { x.beginPath(); x.arc(a, b, 1.6, 0, TAU); x.fill(); }
+            x.fillStyle = "rgba(20,12,4,.78)"; x.textAlign = "center"; x.font = "bold 13px 'Courier New',monospace"; x.fillText("HIGHCLERE", 64, 46);
+            x.font = "bold 10px 'Courier New',monospace"; x.fillText("LUXOR · No. 17 · 1922", 64, 62); x.font = "bold 9px 'Courier New',monospace"; x.fillText("BU TARAF YUKARI", 64, 80);
+            x.fillStyle = "rgba(0,0,0,.4)"; x.fillRect(6, 94, 116, 6);
+            grain(x, w, h, 26, 21);
+          }),
+          camera: cv(84, 150, (x, w, h) => {   // sehpa üstünde körüklü cam negatifli makine
+            x.strokeStyle = "#4a3218"; x.lineWidth = 4; x.lineCap = "round";
+            x.beginPath(); x.moveTo(42, 58); x.lineTo(12, 146); x.moveTo(42, 58); x.lineTo(72, 146); x.moveTo(42, 58); x.lineTo(46, 148); x.stroke();
+            x.fillStyle = "#3a2410"; x.fillRect(16, 30, 30, 30); x.fillStyle = "#b89a5a"; x.fillRect(16, 30, 30, 2); x.fillRect(16, 58, 30, 2);
+            x.fillStyle = "#1a1410"; for (let i = 0; i < 5; i++) x.fillRect(46 + i * 3.4, 33 + i * 0.8, 3, 24 - i * 1.6);
+            x.fillStyle = "#6a5a40"; x.fillRect(62, 38, 8, 14); x.fillStyle = "#0a0a0a"; x.beginPath(); x.arc(73, 45, 5, 0, TAU); x.fill();
+            x.fillStyle = "rgba(200,220,255,.35)"; x.beginPath(); x.arc(72, 43.5, 1.6, 0, TAU); x.fill();
+            x.fillStyle = "rgba(20,14,6,.75)"; x.fillRect(6, 22, 34, 10);
+            grain(x, w, h, 18, 33);
+          }),
+          seal: cv(72, 52, (x, w, h) => {   // kil mühür parçası: çakal ve dokuz bağlı esir
+            const g = x.createRadialGradient(30, 20, 2, 36, 26, 34); g.addColorStop(0, "#a07e5a"); g.addColorStop(1, "#4a3424");
+            x.fillStyle = g; x.beginPath(); x.moveTo(6, 30); x.bezierCurveTo(4, 12, 30, 2, 50, 6); x.bezierCurveTo(70, 10, 70, 36, 58, 46); x.bezierCurveTo(40, 52, 12, 48, 6, 30); x.fill();
+            x.strokeStyle = "rgba(40,24,12,.8)"; x.lineWidth = 1.4; x.beginPath(); x.ellipse(36, 26, 20, 14, -0.08, 0, TAU); x.stroke();
+            x.fillStyle = "rgba(36,22,10,.85)"; x.beginPath(); x.moveTo(24, 22); x.lineTo(44, 22); x.lineTo(47, 16); x.lineTo(44, 17); x.lineTo(42, 12); x.lineTo(41, 18); x.lineTo(28, 18); x.closePath(); x.fill();
+            for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) x.fillRect(27 + k * 7, 25 + r * 4, 2.2, 3);
+            x.strokeStyle = "rgba(255,230,200,.2)"; x.beginPath(); x.moveTo(12, 18); x.quadraticCurveTo(30, 6, 52, 10); x.stroke();
+            grain(x, w, h, 30, 44);
+          }),
+          jar: cv(60, 112, (x, w, h) => {   // kaymaktaşı kanopik kavanoz, kral başlı tıpa
+            let g = x.createLinearGradient(8, 0, 52, 0); g.addColorStop(0, "#9a8e74"); g.addColorStop(0.4, "#efe6d0"); g.addColorStop(0.6, "#f7f0de"); g.addColorStop(1, "#8a7e66");
+            x.fillStyle = "rgba(0,0,0,.3)"; x.beginPath(); x.ellipse(30, 108, 18, 3.5, 0, 0, TAU); x.fill();
+            x.fillStyle = g; x.beginPath(); x.moveTo(16, 108); x.bezierCurveTo(4, 90, 6, 56, 14, 48); x.lineTo(46, 48); x.bezierCurveTo(54, 56, 56, 90, 44, 108); x.closePath(); x.fill();
+            x.fillStyle = "rgba(60,40,20,.55)"; for (let i = 0; i < 4; i++) x.fillRect(27, 60 + i * 10, 6, 6);
+            x.strokeStyle = "rgba(60,40,20,.5)"; x.strokeRect(25, 56, 10, 44);
+            g = x.createLinearGradient(12, 0, 48, 0); g.addColorStop(0, "#a89a80"); g.addColorStop(0.5, "#f4ecda"); g.addColorStop(1, "#988a70");
+            x.fillStyle = g; x.beginPath(); x.moveTo(10, 50); x.lineTo(16, 18); x.quadraticCurveTo(30, 4, 44, 18); x.lineTo(50, 50); x.closePath(); x.fill();
+            x.fillStyle = "#eadfc8"; x.beginPath(); x.ellipse(30, 30, 9, 13, 0, 0, TAU); x.fill();
+            x.fillStyle = "#1a120a"; x.fillRect(24, 26, 4, 1.6); x.fillRect(32, 26, 4, 1.6); x.fillStyle = "#7a2a18"; x.fillRect(27, 37, 6, 1.6);
+            x.fillStyle = "rgba(0,0,0,.18)"; for (let y = 20; y < 48; y += 5) { x.fillRect(12, y, 6, 2); x.fillRect(42, y, 6, 2); }
+            grain(x, w, h, 14, 55);
+          }),
+          cane: cv(170, 34, (x, w, h) => {   // yere düşmüş, altın halkalı baston
+            x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.ellipse(86, 28, 80, 4, 0, 0, TAU); x.fill();
+            const g = x.createLinearGradient(0, 10, 0, 24); g.addColorStop(0, "#8a6a3a"); g.addColorStop(0.5, "#c8a060"); g.addColorStop(1, "#5a4020");
+            x.fillStyle = g; x.beginPath(); x.moveTo(8, 21); x.lineTo(150, 18); x.quadraticCurveTo(166, 10, 161, 3); x.lineTo(156, 5); x.quadraticCurveTo(158, 12, 148, 14); x.lineTo(8, 17); x.closePath(); x.fill();
+            x.fillStyle = "#e0b450"; for (const xx of [30, 60, 90, 120, 146]) x.fillRect(xx, 15, 4, 6);
+            grain(x, w, h, 16, 66);
+          }),
+          mask: cv(96, 96, (x, w, h) => {   // yere düşmüş altın ölüm maskesi
+            let g = x.createLinearGradient(0, 0, 96, 0); g.addColorStop(0, "#7a5a18"); g.addColorStop(0.5, "#f0c860"); g.addColorStop(1, "#6a4a12");
+            x.fillStyle = g; x.beginPath(); x.moveTo(10, 88); x.lineTo(18, 30); x.quadraticCurveTo(48, 0, 78, 30); x.lineTo(86, 88); x.closePath(); x.fill();
+            x.fillStyle = "#1d3f8a"; for (let y = 24; y < 88; y += 7) { x.fillRect(12, y, 16, 3.2); x.fillRect(68, y, 16, 3.2); }
+            g = x.createRadialGradient(44, 40, 3, 48, 46, 26); g.addColorStop(0, "#ffe9a0"); g.addColorStop(0.6, "#d8a840"); g.addColorStop(1, "#8a6420");
+            x.fillStyle = g; x.beginPath(); x.ellipse(48, 48, 19, 25, 0, 0, TAU); x.fill();
+            x.fillStyle = "#f4efe4"; x.beginPath(); x.ellipse(40, 44, 5, 2.6, 0, 0, TAU); x.ellipse(56, 44, 5, 2.6, 0, 0, TAU); x.fill();
+            x.fillStyle = "#0a0806"; x.beginPath(); x.arc(40, 44, 1.8, 0, TAU); x.arc(56, 44, 1.8, 0, TAU); x.fill();
+            x.fillStyle = "#1d3f8a"; x.fillRect(33, 39, 13, 1.6); x.fillRect(50, 39, 13, 1.6); x.fillRect(44, 72, 8, 18);
+            x.fillStyle = "#e0b450"; for (let y = 74; y < 90; y += 4) x.fillRect(44, y, 8, 1.4);
+            x.fillStyle = "#d8a840"; x.fillRect(46, 12, 4, 10); x.beginPath(); x.arc(48, 12, 3.4, 0, TAU); x.fill();
+            grain(x, w, h, 14, 77);
+          })
+        };
+
+        // ---------------- salon kurulumu ----------------
+        function setup(w) {
+          W = w; objs = []; props = null; near = null; cane = null; ritual = null; lastP = null; flowM = null;
+          const k = K(), info = state.mapInfo; if (!k) return;
+          const d = D();
+          info._kl = [];
+          if (k.lamps) {
+            const st = d.lamp[w] || (d.lamp[w] = k.lamps.map(() => 0));
+            k.lamps.forEach(([x, y], i) => { objs.push({ t: "k_lamp", i, x, y }); if (st[i]) info._kl.push([x, y]); });
+          }
+          info._tl = null;   // ışık havuzları lambalarla yeniden hesaplanır
+          for (const [v, x, y] of k.deco || []) objs.push({ t: "k_deco", v, x, y });
+          if (k.seals) { const st = d.seal[w] || (d.seal[w] = k.seals.map(() => 0)); k.seals.forEach(([x, y], i) => { if (!st[i]) objs.push({ t: "k_seal", i, x, y }); }); }
+          props = (k.props || []).map((p) => Object.assign({}, p));
+          if (k.lamps) k.lamps.forEach(([x, y], i) => props.push({ k: "light", x, y, on: !!d.lamp[w][i] }));
+          if (k.jars) {
+            const st = d.jar[w] || (d.jar[w] = k.jars.map(() => 0));
+            k.jars.forEach(([x, y], i) => { if (!st[i]) objs.push({ t: "k_jar", i, x, y, god: GODS[i] }); });
+            objs.push({ t: "k_sarc", x: k.chest[0], y: k.chest[1] });
+            const ch = props.find((p) => p.k === "chest"); if (ch) ch.n = d.put[w] || 0;
+            if (d.done[w]) { const sp = props.find((p) => p.k === "sarc"); if (sp) sp.open = 1; ritual = { t: 4, photo: false }; }
+          }
+          if (k.cane) {
+            const lst = d.cane[w] || (d.cane[w] = []);
+            lst.forEach((c, i) => { if (!c.back) objs.push({ t: "k_cane", i, x: c.x, y: c.y }); });
+            cane = { L: 12, t: 2.5, trail: [], n: 0, cd: 0, wait: 7 };
+          }
+        }
+
+        // ---------------- not (dışarıdan ses yok: yalnızca Kuzgun'un gördükleri ve okudukları) ----------------
+        function note(html, ms) {
+          const el = document.getElementById("story-note"); if (!el) return;
+          el.innerHTML = html; el.classList.add("show");
+          clearTimeout(noteT); noteT = setTimeout(() => el.classList.remove("show"), ms || 7000);
+        }
+
+        // ---------------- etkileşim ----------------
+        const css = document.createElement("style");
+        css.textContent = `#kral-prompt{position:absolute;left:50%;top:70%;transform:translateX(-50%);z-index:9;background:rgba(10,6,2,.85);border:1px solid #7a5a24;color:#e8d6a8;font:bold 13px Georgia,serif;padding:6px 14px;border-radius:4px;display:none;white-space:nowrap;cursor:pointer}
+          #kral-photo{position:absolute;inset:0;z-index:40;display:none;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at 50% 45%,rgba(30,20,8,.94),rgba(0,0,0,.99));opacity:0;transition:opacity 1.2s}
+          #kral-photo.on{opacity:1}
+          #kral-photo .pf{background:#efe6cf;padding:14px 14px 46px;box-shadow:0 20px 60px rgba(0,0,0,.9);transform:rotate(-2.2deg);position:relative}
+          #kral-photo canvas{display:block;width:min(70vw,720px);height:auto}
+          #kral-photo .cap{position:absolute;left:0;right:0;bottom:13px;text-align:center;font:italic 15px Georgia,serif;color:#4a3216}
+          #kral-photo .tx{margin-top:26px;max-width:640px;padding:0 16px;text-align:center;font:15px Georgia,serif;color:#d9c9a0;line-height:1.7;opacity:0;transition:opacity 1.4s 1.8s}
+          #kral-photo.on .tx{opacity:1}
+          #kral-photo button{margin-top:18px;font:bold 13px "Courier New",monospace;letter-spacing:.16em;color:#e8d6a8;background:#2a1c0a;border:1px solid #8a6a2a;padding:8px 22px;cursor:pointer;opacity:0;transition:opacity 1s 3.2s}
+          #kral-photo.on button{opacity:1}`;
+        document.head.appendChild(css);
+        const stage = document.getElementById("game-stage");
+        const prompt = document.createElement("div"); prompt.id = "kral-prompt"; stage.appendChild(prompt);
+        prompt.addEventListener("click", (e) => { e.stopPropagation(); if (near) act(near); });
+
+        function findNear() {
+          const p = P(); let best = null, bs = 1e9;
+          for (const o of objs) {
+            if (o.t === "k_deco" || (o.t === "k_lamp" && (D().lamp[W] || [])[o.i])) continue;
+            const d = Math.hypot(o.x - p.x, o.y - p.y); if (d > (o.t === "k_sarc" ? 2.1 : 1.6)) continue;
+            if ((facing(p, o) < 0.85 || d < 0.6) && d < bs && hasLineOfSight(p.x, p.y, o.x, o.y)) { bs = d; best = o; }
+          }
+          return best;
+        }
+        function label(o) {
+          const d = D();
+          if (o.t === "k_lamp") return "[V] 1922 lambasını yak";
+          if (o.t === "k_seal") return "[V] Nekropol mührü parçasını al";
+          if (o.t === "k_jar") return `[V] Kanopik kavanozu al · ${o.god}`;
+          if (o.t === "k_cane") return "[V] Bastonu duvara yasla";
+          if (o.t === "k_mask") return "[V] Altın maskeyi incele";
+          if (o.t === "k_sarc") { const have = cnt(d.jar[W]), put = d.put[W] || 0; if (d.done[W]) return ""; return have > put ? "[V] Kavanozları kanopik sandığa koy" : `Kanopik sandık · ${put}/4`; }
+          return "";
+        }
+        function act(o) {
+          if (!o || state.mode !== "playing" || LORE.isOpen()) return;
+          if (o.t === "k_lamp") lightLamp(o);
+          else if (o.t === "k_seal") takeSeal(o);
+          else if (o.t === "k_jar") takeJar(o);
+          else if (o.t === "k_sarc") placeJars();
+          else if (o.t === "k_cane") returnCane(o);
+          else if (o.t === "k_mask") {
+            snd(() => audio.fx({ rv: 0.5 }, () => audio.tone(0, 1.4, 0.04, "sine", 1568, 1560, 0.002)));
+            LORE.show(() => `<h2>Altın ölüm maskesi</h2><div class="paper">Yere düştüğünde tınlamadı; içi boştu. Altın, dokununca ılık.<br><br>Maskenin iç yüzüne, alnın olduğu yere tek bir işaret kazınmış: bir <b>gaz maskesi</b>. Altındaki rakamlar yarım: <i>4..</i><br><br>Maskeyi yerinde bıraktın. Bir şey sana bunu söyledi.</div>`);
+          }
+        }
+
+        // ---------------- Kum Merdiveni: 1922 lambaları ----------------
+        function lightLamp(o) {
+          const d = D(), st = d.lamp[W]; if (!st || st[o.i]) return; st[o.i] = 1;
+          const info = state.mapInfo; info._kl = info._kl || []; info._kl.push([o.x, o.y]); info._tl = null;
+          const pr = props && props.find((p) => p.k === "light" && p.x === o.x && p.y === o.y); if (pr) pr.on = true;
+          snd(() => audio.fx(at(o), () => { audio.noise(0, 0.07, 0.3, "highpass", 3200, 2200, 0.002); audio.noise(0.05, 0.8, 0.12, "bandpass", 700, 300, 0.05); audio.tone(0.05, 0.6, 0.05, "sine", 180, 120, 0.05); }));
+          const now = performance.now(); let woke = 0;
+          for (const e of state.enemies) if (e.dormant && !e._wakeAt && Math.hypot(e.x - o.x, e.y - o.y) < 4.6) { e._wakeAt = now + 900 + R() * 900; woke++; }
+          const n = cnt(st);
+          showToast(`1922 LAMBASI YANDI · ${n}/${st.length}`, 1800);
+          if (n === 1) LORE.hint("Kum Merdiveni: 1922 lambaları yanınca çevre aydınlanır; karanlıkta dolaşan şey ışığı sevmez. Ama ışık, kumda uyuyan sargılıları uyandırır.");
+          if (woke) note("Işık kuma vurdu. Kum kıpırdadı.", 3500);
+          if (n === st.length && !d.ev["L" + W]) { d.ev["L" + W] = 1; note("<b>[GÜNLÜK · E. LISLE]</b> Bütün lambaları yaktım. Basamaklar şimdi görünüyor. Ama duvarda gölgem artık bir tane değil.", 7500); }
+          save();
+        }
+
+        // ---------------- Hazine Odası: nekropol mühürleri ----------------
+        function takeSeal(o) {
+          const d = D(), st = d.seal[W]; if (!st || st[o.i]) return; st[o.i] = 1; objs = objs.filter((x) => x !== o);
+          snd(() => audio.fx({ rv: 0.4 }, () => { audio.noise(0, 0.12, 0.2, "lowpass", 900, 300, 0.005); audio.noise(0.1, 0.3, 0.06, "bandpass", 1400, 600, 0.02); }));
+          const n = cnt(st);
+          showToast(`NEKROPOL MÜHRÜ · ${n}/3`, 2000);
+          if (n === 1) LORE.hint("Hazine Odası: üç nekropol mührü parçasını topla (çakal ve dokuz bağlı esir). Bekçiler yalnızca mührü taşıyana yol verir.");
+          if (n === 2) note("Mühür parçası avucunda ılık. Biri onu az önce elinde tutmuş gibi.", 4500);
+          if (n >= 3) {
+            snd(() => { audio.noise(0, 2, 0.4, "lowpass", 380, 90, 0.3); audio.tone(0, 1.6, 0.2, "sine", 55, 36, 0.2); });
+            shake(); showToast("BEKÇİLER YOL VERDİ · KUZEYDEKİ GEÇİDE İN", 2800);
+            note("Kapının iki yanındaki bekçiler başlarını çevirdi. Sana değil; arkana.", 6500);
+          }
+          save();
+        }
+        function sealN() { return cnt(D().seal[W]); }
+
+        // ---------------- Asıl Lahit: kanopik kavanozlar ve altın maskeli bekçi ----------------
+        function takeJar(o) {
+          const d = D(), st = d.jar[W]; if (!st || st[o.i]) return; st[o.i] = 1; objs = objs.filter((x) => x !== o);
+          snd(() => audio.fx({ rv: 0.6 }, () => { audio.tone(0, 0.5, 0.05, "sine", 1240, 1236, 0.003); audio.noise(0, 0.15, 0.08, "bandpass", 2400, 1600, 0.01); }));
+          const n = cnt(st);
+          showToast(`KANOPİK KAVANOZ · ${o.god.toLocaleUpperCase("tr")} · ${n}/4 · SANDIĞA GÖTÜR`, 2400);
+          if (n === 1) { LORE.hint("Asıl Lahit: dört kanopik kavanozu (İsis, Neftis, Neith, Serket) lahdin yanındaki sandığa koy. Altın yüzlü bekçi, ona bakmadığında yürür; kurşun ona işlemez."); wakeMask(); }
+          save();
+        }
+        function placeJars() {
+          const d = D(), have = cnt(d.jar[W]), put = d.put[W] || 0;
+          if (d.done[W]) return;
+          if (have <= put) { showToast(`KANOPİK SANDIK · ${put}/4 · KAVANOZLARI BUL`, 1800); return; }
+          d.put[W] = have; const ch = props && props.find((p) => p.k === "chest"); if (ch) ch.n = have;
+          snd(() => audio.fx({ rv: 0.7 }, () => { for (let i = 0; i < have - put; i++) { audio.tone(i * 0.35, 0.6, 0.06, "sine", 980 - i * 60, 975 - i * 60, 0.003); audio.noise(i * 0.35, 0.2, 0.1, "lowpass", 700, 200, 0.005); } }));
+          showToast(`KANOPİK SANDIK · ${have}/4`, 2000);
+          if (have >= 4) beginRitual();
+          else if (have === 2) note("İki kavanoz yerinde. Lahdin içinden bir şey kumu itiyor.", 5000);
+          else if (have === 3) note("Altın yüzlü olanın adımları hızlandı.", 4000);
+          save();
+        }
+        function bfsFree(sx, sy) {
+          const d = new Int16Array(N * N).fill(-1), ok = (x, y) => !!state.map[y] && state.map[y][x] === 0 && !(state._blkC && state._blkC[x + y * N]);
+          if (!ok(sx, sy)) return d;
+          const q = [sx + sy * N]; d[q[0]] = 0;
+          for (let i = 0; i < q.length; i++) { const c = q[i], x = c % N, y = (c / N) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + a, ny = y + b; if (nx < 0 || ny < 0 || nx >= N || ny >= N || !ok(nx, ny)) continue; const kk = nx + ny * N; if (d[kk] >= 0) continue; d[kk] = d[c] + 1; q.push(kk); } }
+          return d;
+        }
+        function wakeMask() {
+          const e = state.enemies.find((x) => x.isMask); if (!e || e.awake) return;
+          e.awake = true;
+          snd(() => { audio.noise(0, 1.6, 0.3, "lowpass", 300, 80, 0.2); audio.playScrape(0.2); audio.playWhisper(0.6, 2.2, 0.07); });
+          state.darkPulse = Math.max(state.darkPulse || 0, 1.2);
+          note("Lahdin başındaki altın yüzlü figür kıpırdadı. Sen ona bakarken değil.", 5500);
+        }
+        function step(e, s, p) {
+          let tx = p.x, ty = p.y;
+          if (flowM) {
+            const ex = Math.floor(e.x), ey = Math.floor(e.y), here = flowM[ex + ey * N];
+            if (here > 1 || here < 0) {
+              let best = here < 0 ? 9999 : here, bx = -1, by = -1;
+              for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = ex + a, ny = ey + b; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue; const v = flowM[nx + ny * N]; if (v >= 0 && v < best) { best = v; bx = nx; by = ny; } }
+              if (bx >= 0) { tx = bx + 0.5; ty = by + 0.5; }
+            }
+          }
+          const dx = tx - e.x, dy = ty - e.y, L = Math.hypot(dx, dy) || 1, k = Math.min(L, s);
+          const nx = e.x + dx / L * k, ny = e.y + dy / L * k;
+          if (canMoveTo(nx, e.y, 0.24)) e.x = nx;
+          if (canMoveTo(e.x, ny, 0.24)) e.y = ny;
+        }
+        function maskAI(e, p, dt, d, sees) {
+          e.aware = false; e.swing = 0; e.alert = 0; e.dormant = false;
+          if (!e.awake || state.mode !== "playing") return true;   // ilk kavanoz alınana dek lahdin başında, sana bakarak bekler
+          if (e._frz > 0) { e._frz -= dt; return true; }
+          if (e._cd > 0) e._cd -= dt;
+          const watched = sees && d < 15 && facing(p, e) < (state.currentFov || 1.05) * 0.5 + 0.1;
+          if (watched) {
+            if ((e._mv || 0) > 0.5 && d < 7) snd(() => { audio.playSting(0.05); audio.playBreath(0.1, 1.6, 2); });
+            e._mv = 0; return true;
+          }
+          const put = D().put[W] || 0, spd = 1.05 + put * 0.28;
+          if ((flowMT -= dt) <= 0) { flowMT = 0.35; flowM = bfsFree(Math.floor(p.x), Math.floor(p.y)); }
+          step(e, spd * dt, p);
+          e._mv = (e._mv || 0) + dt;
+          e._st = (e._st || 0) - dt;
+          if (e._st <= 0 && d < 11) {
+            e._st = 0.62; const v = 1 - d / 12;
+            snd(() => audio.fx(at(e), () => { audio.noise(0, 0.22, 0.14 * v, "lowpass", 420, 140, 0.01); if (R() < 0.45) audio.tone(0.04, 0.2, 0.012 * v, "sine", 2600 + R() * 400, 2590, 0.002); }));
+          }
+          if (d < 0.95 && !(e._cd > 0)) touch(e, p);
+          return true;
+        }
+        function touch(e, p) {
+          e._cd = 5;
+          damagePlayer(24);
+          snd(() => { audio.playSting(0); audio.playWhisper(0.1, 1.6, 0.09); audio.noise(0, 0.9, 0.25, "lowpass", 300, 80, 0.01); });
+          state.darkPulse = Math.max(state.darkPulse || 0, 2.2);
+          setTimeout(() => { if (state.mode === "playing") showToast("“...geri ver...”", 1800); }, 400);
+          const fl = bfsFree(Math.floor(p.x), Math.floor(p.y)); let best = null, bd = -1;
+          for (let k = 0; k < fl.length; k++) { const v = fl[k]; if (v < 0) continue; const x = (k % N) + 0.5, y = ((k / N) | 0) + 0.5; if (v > bd && !hasLineOfSight(p.x, p.y, x, y)) { bd = v; best = [x, y]; } }
+          if (best) { e.x = best[0]; e.y = best[1]; }
+          const f = D().ev; f.mt = (f.mt || 0) + 1;
+          if (f.mt === 1) note("<b>[LAHİT YAZITI]</b> Altın yüzlü olan, alınanı geri ister.", 5000);
+        }
+        function hurt(e) {
+          e._frz = 1.1; e.hitFlash = 0.1;
+          snd(() => audio.fx(at(e), () => { audio.tone(0, 0.9, 0.08, "sine", 1870, 1860, 0.001); audio.tone(0, 1.2, 0.05, "sine", 2490, 2480, 0.001); audio.noise(0, 0.05, 0.15, "highpass", 4000, 3000, 0.001); }));
+          const f = D().ev; if (!f.mh) { f.mh = 1; showToast("KURŞUN ALTINDAN SEKİYOR · ONU YALNIZCA BAKIŞIN DURDURUR", 2800); }
+          if (!e.awake) wakeMask();
+        }
+        function beginRitual() {
+          const d = D(); if (d.done[W]) return; d.done[W] = 1;
+          ritual = { t: 0, photo: false };
+          snd(() => { audio.noise(0, 3.4, 0.45, "lowpass", 260, 60, 0.6); audio.tone(0, 3, 0.2, "sine", 41, 30, 0.5); audio.playScrape(0.4); audio.playScrape(1.6); });
+          shake();
+          note("Dört kavanoz yerinde. Lahdin kapağı kendiliğinden kaydı.", 6000);
+          const e = state.enemies.find((x) => x.isMask);
+          if (e) {
+            spawnParticles(e.x, e.y, "#c8a860", 36);
+            snd(() => audio.fx(at(e), () => { audio.tone(0.2, 1.4, 0.06, "sine", 1568, 1560, 0.002); audio.noise(0.1, 1.6, 0.12, "bandpass", 500, 260, 0.3); }));
+            objs.push({ t: "k_mask", x: e.x, y: e.y });
+            state.enemies = state.enemies.filter((x) => x !== e);
+          }
+          save();
+        }
+        function ritualTick(dt) {
+          const k = K(); ritual.t += dt;
+          const sp = props && props.find((p) => p.k === "sarc"); if (sp) sp.open = Math.min(1, ritual.t / 3);
+          if (ritual.t > 0.8 && ritual.t < 7 && R() < dt * 16 && k.sarc) spawnParticles(k.sarc[0] + (R() - 0.5) * 1.3, k.sarc[1] + (R() - 0.5) * 0.7, "#c8a868", 3);
+          if (ritual.t > 4.5 && !ritual.photo) { ritual.photo = true; showPhoto(); }
+        }
+
+        // ---------------- son fotoğraf: 1922 kazı ekibi ve arka sırada gaz maskeli biri ----------------
+        const ph = document.createElement("div"); ph.id = "kral-photo";
+        ph.innerHTML = `<div class="pf"><canvas width="960" height="620"></canvas><div class="cap">Krallar Vadisi · Aralık 1922 · E.L.</div></div><div class="tx">Lahitte kral yoktu. Kumun üstünde, yüzü aşağı bakan bir fotoğraf duruyordu: 1922 kazı ekibi. Arka sırada biri gaz maskesi takıyor. Filtresinin üstünde bir numara okunuyor: <b>47</b>.</div><button>DEVAM ET [V]</button>`;
+        stage.appendChild(ph);
+        let phOpen = false, phT = 0, phBase = null;
+        function figure(c, x, by, H, t) {
+          const u = H / 100; c.save(); c.translate(x, by); c.scale(u, u);
+          c.fillStyle = "rgba(30,20,10,.35)"; c.beginPath(); c.ellipse(6, 0, 18, 3, 0, 0, TAU); c.fill();
+          if (t === "mask") {
+            c.fillStyle = "#2a2218"; c.beginPath(); c.moveTo(-13, -76); c.lineTo(13, -76); c.lineTo(15, 0); c.lineTo(-15, 0); c.fill();
+            c.fillStyle = "#1e1810"; c.beginPath(); c.ellipse(0, -86, 9, 10.5, 0, 0, TAU); c.fill();
+            for (const s of [-1, 1]) { c.fillStyle = "#cfc4ac"; c.beginPath(); c.arc(s * 4, -89, 3.1, 0, TAU); c.fill(); c.fillStyle = "rgba(255,250,235,.9)"; c.beginPath(); c.arc(s * 4 - 0.8, -90, 1, 0, TAU); c.fill(); c.strokeStyle = "#0a0806"; c.lineWidth = 1.2; c.beginPath(); c.arc(s * 4, -89, 3.4, 0, TAU); c.stroke(); }
+            c.save(); c.translate(0, -80); c.rotate(0.35); c.fillStyle = "#14100a"; c.fillRect(-3.5, 0, 7, 10); c.fillStyle = "#3a3226"; c.fillRect(-4, 9, 8, 2); c.restore();
+            c.strokeStyle = "#0e0a06"; c.lineWidth = 1; c.beginPath(); c.moveTo(-8, -92); c.lineTo(-11, -84); c.moveTo(8, -92); c.lineTo(11, -84); c.stroke();
+          } else if (t === "worker") {
+            const g = c.createLinearGradient(-14, 0, 14, 0); g.addColorStop(0, "#b8a888"); g.addColorStop(0.5, "#e6dcc4"); g.addColorStop(1, "#9a8a6a");
+            c.fillStyle = g; c.beginPath(); c.moveTo(-10, -78); c.lineTo(10, -78); c.lineTo(16, 0); c.lineTo(-16, 0); c.fill();
+            c.fillStyle = "#5a4630"; c.fillRect(-16, -74, 5, 30); c.fillRect(11, -74, 5, 30); c.beginPath(); c.ellipse(0, -86, 7, 8, 0, 0, TAU); c.fill();
+            c.fillStyle = "#ece4d0"; c.beginPath(); c.ellipse(0, -93, 9, 5, 0, 0, TAU); c.fill();
+          } else {
+            const dark = t === "hat" ? "#3a2e20" : t === "boy" ? "#6a5a42" : "#8a7a5c";
+            const g = c.createLinearGradient(-12, 0, 12, 0); g.addColorStop(0, dark); g.addColorStop(0.5, "#b0a080"); g.addColorStop(1, dark);
+            c.fillStyle = dark; c.fillRect(-9, -42, 7, 42); c.fillRect(2, -42, 7, 42);
+            c.fillStyle = g; c.beginPath(); c.moveTo(-12, -76); c.lineTo(12, -76); c.lineTo(13, -38); c.lineTo(-13, -38); c.fill();
+            c.fillStyle = "#e8e0cc"; c.beginPath(); c.moveTo(-3, -76); c.lineTo(3, -76); c.lineTo(0, -64); c.fill();
+            c.fillStyle = dark; c.fillRect(-16, -74, 5, 32); c.fillRect(11, -74, 5, 32);
+            c.fillStyle = "#c8ac8a"; c.beginPath(); c.ellipse(0, -84, 6.5, 8, 0, 0, TAU); c.fill();
+            if (t === "helmet") { c.fillStyle = "#efe6cf"; c.beginPath(); c.ellipse(0, -90, 12, 4, 0, 0, TAU); c.fill(); c.beginPath(); c.ellipse(0, -92, 7.5, 6, 0, Math.PI, TAU); c.fill(); }
+            else if (t === "hat") { c.fillStyle = "#2a2014"; c.beginPath(); c.ellipse(0, -90, 11, 3, 0, 0, TAU); c.fill(); c.fillRect(-7, -98, 14, 8); }
+            else { c.fillStyle = "#3a2a18"; c.beginPath(); c.ellipse(0, -90, 7, 4, 0, Math.PI, TAU); c.fill(); c.fillStyle = "#efe6cf"; c.fillRect(13, -66, 10, 13); }
+          }
+          c.restore();
+        }
+        function paintPhoto() {
+          const c0 = document.createElement("canvas"); c0.width = 960; c0.height = 620; const c = c0.getContext("2d"), w = 960, h = 620;
+          let s = 1922; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+          let g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#ebdec2"); g.addColorStop(0.35, "#cdb994"); g.addColorStop(1, "#7a6648");
+          c.fillStyle = g; c.fillRect(0, 0, w, h);
+          c.fillStyle = "rgba(96,74,46,.6)"; c.beginPath(); c.moveTo(0, h * 0.22);
+          for (let x = 0; x <= w; x += 24) c.lineTo(x, h * (0.14 + 0.06 * Math.sin(x * 0.013) + r() * 0.03));
+          c.lineTo(w, h * 0.64); c.lineTo(0, h * 0.64); c.fill();
+          for (let i = 0; i < 2600; i++) { const x = r() * w, y = h * 0.14 + r() * h * 0.5, a = r() * 0.12; c.fillStyle = `rgba(${r() < 0.5 ? "60,44,24" : "250,240,220"},${a.toFixed(3)})`; c.fillRect(x, y, 2 + r() * 10, 1 + r() * 4); }
+          c.fillStyle = "#8c7654"; c.fillRect(w * 0.04, h * 0.46, w * 0.36, h * 0.2);   // mezarın kayaya oyulmuş girişi (solda)
+          c.fillStyle = "#1c140a"; c.beginPath(); c.moveTo(w * 0.14, h * 0.66); c.lineTo(w * 0.3, h * 0.66); c.lineTo(w * 0.275, h * 0.5); c.lineTo(w * 0.165, h * 0.5); c.fill();
+          for (let i = 0; i < 6; i++) { c.fillStyle = `rgba(160,140,110,${(0.25 - i * 0.03).toFixed(2)})`; c.fillRect(w * (0.165 - i * 0.003), h * (0.52 + i * 0.024), w * (0.11 + i * 0.006), 2); }
+          g = c.createLinearGradient(0, h * 0.62, 0, h); g.addColorStop(0, "#9a8462"); g.addColorStop(1, "#5e4c32"); c.fillStyle = g; c.fillRect(0, h * 0.62, w, h * 0.38);
+          const base = h * 0.93, H0 = h * 0.42;
+          c.filter = "blur(1.2px)"; figure(c, w * 0.63, base - h * 0.035, H0 * 0.93, "mask"); c.filter = "none";
+          for (const [t, fx] of [["worker", 0.36], ["helmet", 0.46], ["hat", 0.56], ["boy", 0.7], ["worker", 0.8], ["helmet", 0.9]]) { c.filter = "blur(0.7px)"; figure(c, w * fx, base, H0 * (0.95 + r() * 0.08), t); }
+          c.filter = "none";
+          const img = c.getImageData(0, 0, w, h), dd = img.data;   // sepya + gren
+          for (let i = 0; i < dd.length; i += 4) { const l = dd[i] * 0.3 + dd[i + 1] * 0.59 + dd[i + 2] * 0.11, n = (r() - 0.5) * 30; dd[i] = Math.min(255, l * 1.07 + 18 + n); dd[i + 1] = Math.min(255, l * 0.93 + 8 + n); dd[i + 2] = Math.min(255, l * 0.72 + n); }
+          c.putImageData(img, 0, 0);
+          for (let i = 0; i < 26; i++) { c.strokeStyle = `rgba(255,248,230,${(0.08 + r() * 0.2).toFixed(2)})`; c.lineWidth = 0.6 + r(); c.beginPath(); const x = r() * w; c.moveTo(x, r() * h * 0.3); c.lineTo(x + (r() - 0.5) * 30, h * (0.5 + r() * 0.5)); c.stroke(); }
+          const vg = c.createRadialGradient(w / 2, h * 0.48, h * 0.2, w / 2, h * 0.5, h * 0.85); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(40,24,8,.62)"); c.fillStyle = vg; c.fillRect(0, 0, w, h);
+          c.fillStyle = "rgba(255,240,200,.12)"; c.beginPath(); c.ellipse(w * 0.9, h * 0.1, w * 0.18, h * 0.16, 0, 0, TAU); c.fill();
+          return c0;
+        }
+        function showPhoto() {
+          if (phOpen) return; phOpen = true; phT = performance.now();
+          state.mode = "paused"; state.keys = {}; state._fireHeld = false; if (document.exitPointerLock) document.exitPointerLock();
+          prompt.style.display = "none";
+          if (!phBase) phBase = paintPhoto();
+          ph.style.display = "flex"; requestAnimationFrame(() => ph.classList.add("on"));
+          snd(() => { audio.noise(0, 0.5, 0.1, "bandpass", 2600, 1200, 0.05); audio.tone(0.3, 6, 0.04, "sine", 55, 50, 2); audio.playWhisper(2.4, 2.5, 0.05); });
+          const cvs = ph.querySelector("canvas"), x = cvs.getContext("2d");
+          (function dev() {   // banyo edilir gibi yavaşça belirir
+            if (!phOpen) return;
+            const k = Math.min(1, (performance.now() - phT) / 3200);
+            x.globalAlpha = 1; x.fillStyle = "#f2ead6"; x.fillRect(0, 0, 960, 620);
+            x.globalAlpha = k; x.drawImage(phBase, 0, 0); x.globalAlpha = 1;
+            if (k < 1) requestAnimationFrame(dev);
+          })();
+        }
+        function closePhoto() {
+          if (!phOpen || performance.now() - phT < 2500) return;
+          phOpen = false; ph.classList.remove("on"); setTimeout(() => { if (!phOpen) ph.style.display = "none"; }, 1200);
+          state.mode = "playing"; requestPointerLockSafe();
+          setTimeout(finish, 400);
+        }
+        ph.querySelector("button").addEventListener("click", (e) => { e.stopPropagation(); closePhoto(); });
+        window.addEventListener("keydown", (e) => { if (phOpen && ["KeyV", "Space", "Enter", "Escape"].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); closePhoto(); } }, true);
+        function finish() {
+          if (W !== state.wave) return;
+          if (CO.guest && CO.on) { CO.descend(); return; }
+          state.enemies = []; state.reserve = [];
+          onWaveCleared(); updateHUD();
+        }
+
+        // ---------------- Çocuk Kralın Yolu: baston sesi ----------------
+        function caneTick(dt) {
+          const p = P(), c = cane; if (!c) return;
+          const pos = { x: p.x, y: p.y }; if (!lastP) lastP = pos;
+          const sp = Math.hypot(pos.x - lastP.x, pos.y - lastP.y) / Math.max(dt, 1e-3); lastP = pos;
+          const tr = c.trail; if (!tr.length || Math.hypot(tr[tr.length - 1].x - p.x, tr[tr.length - 1].y - p.y) > 0.35) { tr.push(pos); if (tr.length > 90) tr.shift(); }
+          if (c.wait > 0) { c.wait -= dt; return; }
+          const run = state.isSprinting && sp > 2.2;
+          if (run) c.L -= 1.35 * dt; else if (sp < 0.4) c.L += 0.5 * dt; else if (sp < 1.9) c.L += 0.22 * dt; else c.L -= 0.12 * dt;
+          c.L = Math.max(0.5, Math.min(14, c.L));
+          if (c.cd > 0) c.cd -= dt;
+          let need = c.L, q = tr[tr.length - 1] || pos;
+          for (let i = tr.length - 1; i > 0 && need > 0; i--) { const a = tr[i], b = tr[i - 1], s = Math.hypot(a.x - b.x, a.y - b.y); if (s >= need) { const k = need / s; q = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; need = 0; break; } need -= s; q = b; }
+          c.pos = q;
+          if ((c.t -= dt) <= 0) {
+            c.n++; c.t = 0.5 + c.L * 0.07 + R() * 0.12;
+            const v = Math.max(0, Math.min(1, 1.15 - c.L / 13)), drag = c.n % 2 === 0;
+            snd(() => audio.fx(at(q), () => {
+              audio.noise(0, 0.035, 0.32 * v, "bandpass", 1500 + R() * 400, 900, 0.001);   // tak: ahşap baston taşa
+              audio.tone(0, 0.09, 0.07 * v, "sine", 220, 120, 0.001);
+              if (drag) audio.noise(0.18, 0.34, 0.08 * v, "lowpass", 600, 220, 0.06);      // sürt: aksayan ayak
+            }));
+            if (c.n === 1) note("<b>[SES]</b> Arkanda, karanlıkta: tak... sürt... tak.", 5000);
+          }
+          if (c.L < 1.05 && !(c.cd > 0)) caneTouch(p);
+        }
+        function caneTouch(p) {
+          const c = cane; c.cd = 6; c.L = 11 + R() * 2; c.trail = [];
+          damagePlayer(14);
+          state.darkPulse = Math.max(state.darkPulse || 0, 2);
+          snd(() => { audio.playWhisper(0, 1.8, 0.1); audio.playBreath(0.1, 2, 2); audio.noise(0, 0.05, 0.4, "bandpass", 1600, 900, 0.001); });
+          setTimeout(() => { if (state.mode === "playing") showToast("“...yavaş...”", 1800); }, 500);
+          const d = D(), lst = d.cane[W] || (d.cane[W] = []);
+          if (lst.length < 5) { lst.push({ x: p.x, y: p.y }); objs.push({ t: "k_cane", i: lst.length - 1, x: p.x, y: p.y }); }
+          const f = d.ev; f.ct = (f.ct || 0) + 1;
+          if (f.ct === 1) { LORE.hint("Çocuk Kralın Yolu: arkandaki baston sesi koşarsan yaklaşır, yavaş yürürsen uzaklaşır. Düşen bastonu duvara yaslamak onu bir süre geri iter."); note("Omzuna küçük, soğuk bir el dokundu. Döndüğünde kimse yoktu; yerde bir baston vardı.", 6500); }
+          save();
+        }
+        function returnCane(o) {
+          const lst = D().cane[W]; if (lst && lst[o.i]) lst[o.i].back = 1; objs = objs.filter((x) => x !== o);
+          if (cane) { cane.L = Math.min(14, cane.L + 6); cane.t = 2.5; }
+          snd(() => audio.fx({ rv: 0.6 }, () => { audio.noise(0, 0.05, 0.2, "bandpass", 1300, 800, 0.001); audio.tone(0.02, 0.6, 0.02, "sine", 660, 655, 0.01); }));
+          showToast("BASTON DUVARA YASLANDI · SES UZAKLAŞTI", 2000);
+          save();
+        }
+
+        // ---------------- kare başı ----------------
+        function tick(dt) {
+          const ok = state.mode === "playing" && !state.bossFall && W === state.wave && !!K();
+          const v = !!state.keys.KeyV, vEdge = v && !prevV; prevV = v;
+          if (!ok) { if (prompt.style.display !== "none") prompt.style.display = "none"; return; }
+          const k = K();
+          if (k.cane && !LORE.isOpen()) caneTick(dt);
+          if (ritual) ritualTick(dt);
+          const busy = ["tale-prompt", "lore-prompt", "sir-prompt"].some((id) => { const el = document.getElementById(id); return el && el.style.display === "block"; });
+          near = busy || LORE.isOpen() || P().down ? null : findNear();
+          if (vEdge && near) act(near);
+          const lab = near ? label(near) : "";
+          if (prompt.dataset.t !== lab) { prompt.dataset.t = lab; prompt.textContent = lab; prompt.style.display = lab ? "block" : "none"; }
+        }
+        function goal() {
+          const k = K(), d = D(); if (!k || W !== state.wave) return "";
+          if (k.jars) { if (d.done[W]) return "◆ Lahit açıldı"; const n = cnt(d.jar[W]), put = d.put[W] || 0; return n > put ? `◆ Kavanozları sandığa koy · ${put}/4` : `◆ Kanopik kavanozları bul · ${put}/4`; }
+          if (k.seals) { const n = cnt(d.seal[W]); if (n < 3) return `◆ Nekropol mühürleri · ${n}/3`; }
+          return "";
+        }
+        function ok() { const k = K(); if (k && k.seals && W === state.wave) return cnt(D().seal[W]) >= 3; return true; }
+
+        // ---------------- çizim (LORE'un nesne çizicisine eklenir) ----------------
+        function drawObj(c, o, sx, horizon, size) {
+          const fl = horizon + size * 0.5;
+          c.save();
+          if (o.t === "k_lamp") {
+            const on = !!(D().lamp[W] || [])[o.i];
+            PROP.put(c, on ? IMG.lampOn : IMG.lampOff, o, sx, fl, size, 0.2, on ? 0 : 0.9);
+            if (on) {
+              const w = size * 0.2, h = w * 128 / 72, fy = fl - h * 0.94 + h * (70 / 128), t = performance.now() / 1000, f = 0.85 + 0.15 * Math.sin(t * 11 + o.i) * Math.sin(t * 7.3);
+              c.globalCompositeOperation = "lighter";
+              const g = c.createRadialGradient(sx, fy, 0, sx, fy, w * 2.4); g.addColorStop(0, `rgba(255,190,90,${(0.5 * f).toFixed(3)})`); g.addColorStop(0.3, `rgba(255,140,40,${(0.18 * f).toFixed(3)})`); g.addColorStop(1, "rgba(255,120,20,0)");
+              c.fillStyle = g; c.fillRect(sx - w * 2.4, fy - w * 2.4, w * 4.8, w * 4.8);
+            }
+          } else if (o.t === "k_deco") {
+            const im = o.v === "crate" ? IMG.crate : o.v === "cam" ? IMG.camera : o.v === "chest" ? PROP.chest : o.v === "sack" ? PROP.sack : IMG.jar;
+            PROP.put(c, im, o, sx, fl, size, o.v === "crate" ? 0.42 : o.v === "cam" ? 0.3 : o.v === "chest" ? 0.4 : o.v === "sack" ? 0.3 : 0.15, 0);
+          } else if (o.t === "k_seal") PROP.put(c, IMG.seal, o, sx, fl, size, 0.14, 1.3);
+          else if (o.t === "k_jar") PROP.put(c, IMG.jar, o, sx, fl, size, 0.15, 1.1);
+          else if (o.t === "k_cane") PROP.put(c, IMG.cane, o, sx, fl, size, 0.5, 0.8);
+          else if (o.t === "k_mask") PROP.put(c, IMG.mask, o, sx, fl, size, 0.26, 1.4);
+          c.restore();
+        }
+        const _c = LORE.collect, _d = LORE.draw;
+        LORE.collect = function (list) { _c(list); if (W !== state.wave) return; const p = P(); for (const o of objs) if (o.t !== "k_sarc") list.push({ kind: "lore", x: o.x, y: o.y, dist: Math.hypot(o.x - p.x, o.y - p.y), ref: o }); };
+        LORE.draw = function (c, o, sx, horizon, size) { if (o.t && o.t.startsWith("k_")) return drawObj(c, o, sx, horizon, size); return _d(c, o, sx, horizon, size); };
+
+        // ---------------- kancalar ----------------
+        const _lm = loadMap;
+        loadMap = function (n) { _lm(n); setup(n); };
+        const _pop = TALE.populate;
+        TALE.populate = function (w) {
+          _pop(w);
+          const k = K();
+          if (k && k.maskAt && !D().done[w]) { const e = makeEnemy(k.maskAt[0], k.maskAt[1], "maske", w); e.speed = 0; state.enemies.push(e); }
+        };
+        const _bh = TALE.behave;
+        TALE.behave = function (e, p, dt, d, sees) { if (e.isMask) return maskAI(e, p, dt, d, sees); return _bh(e, p, dt, d, sees); };
+        const _sw = spawnWave;
+        spawnWave = function (w) {
+          _sw(w);
+          const m = mOf(w);
+          if (m >= 10 && m <= 13 && w <= 14 && !CO.guest && !D().c3) { D().c3 = 1; setTimeout(() => { if (state.mode === "playing") playCutscene("c3"); }, 700); }
+        };
+
+        const api = { tick, goal, ok, note, hurt, sealN, D, props: () => (W === state.wave ? props : null), objs: () => objs, cane: () => cane, IMG,
+          dev: { lamps() { const k = K(); if (k && k.lamps) objs.filter((o) => o.t === "k_lamp").forEach(lightLamp); }, seals() { objs.filter((o) => o.t === "k_seal").forEach(takeSeal); }, jars() { objs.filter((o) => o.t === "k_jar").forEach(takeJar); }, place: placeJars, ritual: () => { objs.filter((o) => o.t === "k_jar").forEach(takeJar); placeJars(); }, photo: showPhoto, caneNear() { if (cane) cane.L = 1.5; }, maskNear() { const e = state.enemies.find((x) => x.isMask); const p = P(); if (e) { if (!e.awake) wakeMask(); const a = p.dir + Math.PI; e.x = p.x + Math.cos(a) * 2.2; e.y = p.y + Math.sin(a) * 2.2; if (!canMoveTo(e.x, e.y, 0.24)) { e.x = p.x; e.y = p.y + 1.5; } } } } };
+        window.__KRAL = api;
+        return api;
       })();
 
       // ================= CO-OP (İNTERNET, 4 KİŞİYE KADAR) =================
@@ -14687,7 +15895,7 @@ window.HERO3D = (function () {
             send({ t: "hit", id: e.id, d: Math.round(dmg * 10) / 10, s: hitSrc || "" });
             e.hitFlash = 0.14; audio._e = e; audio.playFleshHit(1 - Math.hypot(e.x - state.player.x, e.y - state.player.y) / 16);
             _spawn(e.x, e.y, "#d9cba6", 7);
-            if (!e.isKeeper && !e.isBoss && !e.dormant) {
+            if (!e.isKeeper && !e.isBoss && !e.dormant && !e.isMask) {
               e.hp -= dmg * (e._hide ? 0.25 : 1);
               if (e.hp <= 0) { _spawn(e.x, e.y, "#c8b485", 24); dead.set(e.id, now()); state.enemies = state.enemies.filter((x) => x !== e); }
             }
@@ -14782,7 +15990,7 @@ window.HERO3D = (function () {
           for (const [a, b] of SPAWN.slice(C.me).concat(SPAWN)) if (canMoveTo(s.x + a, s.y + b, p.radius)) { p.x = s.x + a; p.y = s.y + b; break; }   // her misafir farklı yerde doğar
           if (p.down) { p.down = false; p.hp = Math.max(p.hp, 50); }
           for (const m of mates.values()) { m.d = false; m.revAt = now(); }
-          if (!quiet) { _toast(`${hallLabel(w)} · ${state.mapInfo.name}`, 2300); storyNote(w); X.wave(w); fade(); if (w === 7 && !C.ch1Shown) { C.ch1Shown = true; setTimeout(() => chapterOneEnd(true), 1500); } if (w === 11 && !C.endShown) { C.endShown = true; setTimeout(showEnding, 1500); } }
+          if (!quiet) { _toast(`${hallLabel(w)} · ${state.mapInfo.name}`, 2300); storyNote(w); X.wave(w); fade(); if (w === 7 && !C.ch1Shown) { C.ch1Shown = true; setTimeout(() => chapterOneEnd(true), 1500); } if (w === 11 && !C.endShown) { C.endShown = true; setTimeout(() => chapterTwoEnd(true), 1500); } if (w === 15 && !C.end3Shown) { C.end3Shown = true; setTimeout(() => chapterThreeEnd(true), 1500); } }
           updateHUD();
         }
         function syncData() {
