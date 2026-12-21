@@ -1377,6 +1377,52 @@ window.VM3D = (function () {
   let R, S, cam, rig, guns = [], hands = {}, flash, flashLight, hemi, key, rim, cv;
   let w = 0, lastW = -1, shotT = 9, swT = 1, lastAmmo = [0, 0, 0], lastDir = 0, lag = 0, sprintK = 0, tNow = 0, mode = "game", orbit = { yaw: 1.1, pitch: 0.2, d: 7 };
   const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  // ---- İNCELEME KOREOGRAFİSİ: [zaman(sn), x, y, z, rx, ry, rz] anahtar kareleri; aradaki yol Catmull-Rom, sonra yay ile yumuşatılır ----
+  const TW = 6.283185307179586;
+  const INSP = {
+    1: { D: 4.2,   // tabanca: kaldır → sağ yüz → sürgü kontrolü → şarjörü yarı indir, bak, çak → sol yüz → bilekte tam tur çevirip yakala → indir
+      k: [[0, 0, 0, 0, 0, 0, 0], [0.32, -0.28, 0.2, 0.3, 0.06, 0.38, 0.18], [0.72, -0.34, 0.23, 0.34, 0.12, 1.05, 0.86], [1.12, -0.36, 0.24, 0.34, 0.15, 1.14, 0.92],
+          [1.36, -0.3, 0.27, 0.37, 0.05, 0.56, 0.36], [1.9, -0.3, 0.28, 0.37, 0.09, 0.62, 0.42], [2.12, -0.27, 0.31, 0.37, -0.12, 0.26, 0.1], [2.52, -0.27, 0.31, 0.37, -0.14, 0.24, 0.1],
+          [2.6, -0.27, 0.25, 0.36, -0.04, 0.24, 0.08], [3.0, -0.33, 0.22, 0.32, 0.1, 0.12, -0.6], [3.34, -0.34, 0.23, 0.32, 0.12, 0.06, -0.64],
+          [3.56, -0.3, 0.29, 0.3, 0.06, 0.1, -0.3], [3.84, -0.24, 0.22, 0.24, 0.04, 0.06, -0.08], [4.2, 0, 0, 0, 0, 0, 0]],
+      pspin: [[0, 0], [3.42, 0], [3.82, -TW], [4.2, -TW]],
+      slide: [[0, 0], [1.4, 0], [1.52, 0.22], [1.82, 0.22], [1.9, 0], [4.2, 0]],
+      mag: [[0, 0], [2.06, 0], [2.22, 0.55], [2.48, 0.55], [2.56, 0], [4.2, 0]],
+      lh: [[0, 0, 0, 0], [0.3, -0.35, -2.3, 0.55], [1.2, -0.35, -2.3, 0.55], [1.38, 0.12, 0.42, -0.55], [1.9, 0.12, 0.42, -0.55], [2.08, 0.0, -0.75, 0.35], [2.6, 0.0, -0.75, 0.35], [2.8, -0.35, -2.3, 0.55], [3.9, -0.35, -2.3, 0.55], [4.2, 0, 0, 0]] },
+    0: { D: 5.4,   // pompalı: yatır → pompayı sonuna kadar çek → fişek fırlar, sol el havada yakalar → bakar → yataktan geri sürer → pompayı kapat → öbür yan → tart → indir
+      k: [[0, 0, 0, 0, 0, 0, 0], [0.34, -0.24, 0.14, 0.36, 0.05, 0.2, -0.2], [0.8, -0.26, 0.14, 0.42, 0.1, 0.5, -0.85], [1.1, -0.26, 0.15, 0.42, 0.11, 0.52, -0.87],
+          [1.28, -0.26, 0.12, 0.42, 0.07, 0.5, -0.8], [1.62, -0.24, 0.13, 0.44, 0.1, 0.45, -0.74], [2.1, -0.2, 0.16, 0.48, 0.12, 0.35, -0.6], [2.5, -0.24, 0.15, 0.44, 0.1, 0.5, -0.85],
+          [2.96, -0.24, 0.15, 0.44, 0.1, 0.5, -0.85], [3.08, -0.24, 0.1, 0.44, 0.05, 0.45, -0.75], [3.6, -0.3, 0.15, 0.4, 0.06, 0.08, 0.6], [4.1, -0.3, 0.16, 0.4, 0.08, 0.04, 0.65],
+          [4.48, -0.22, 0.22, 0.32, -0.1, 0.1, 0.1], [4.68, -0.22, 0.17, 0.32, 0.05, 0.1, 0.04], [5.4, 0, 0, 0, 0, 0, 0]],
+      slide: [[0, 0], [1.1, 0], [1.27, 0.42], [2.98, 0.42], [3.07, 0], [5.4, 0]],
+      hand: [[0, 0, -0.06, -0.93], [1.26, 0, -0.06, -0.93], [1.48, 0.5, 0.22, -0.32], [1.62, 0.84, 0.5, 0.0], [1.76, 0.8, 0.44, 0.05], [2.1, 0.46, 0.55, 0.6], [2.36, 0.46, 0.56, 0.6],
+             [2.6, 0.38, 0.3, 0.2], [2.78, 0.3, 0.22, 0.13], [2.98, 0, -0.06, -0.93], [5.4, 0, -0.06, -0.93]] },
+    3: { D: 4.2,   // MP5: kaldır → sağ yüz → kurma kolunu çek ve kilitle → avuçla vurup bırak → sol yüz → dürbünü göze getir → indir
+      k: [[0, 0, 0, 0, 0, 0, 0], [0.34, -0.26, 0.16, 0.34, 0.05, 0.25, 0.15], [0.8, -0.3, 0.18, 0.38, 0.08, 0.75, 0.65], [1.16, -0.3, 0.2, 0.38, 0.1, 0.56, 0.4],
+          [1.76, -0.3, 0.2, 0.38, 0.1, 0.55, 0.4], [1.83, -0.3, 0.14, 0.36, 0.03, 0.62, 0.52], [2.3, -0.3, 0.15, 0.32, 0.08, 0.12, -0.45], [2.8, -0.3, 0.16, 0.32, 0.1, 0.08, -0.48],
+          [3.2, -0.06, 0.3, 0.7, 0.02, 0.0, 0.0], [3.56, -0.05, 0.31, 0.73, 0.02, 0.0, 0.0], [4.2, 0, 0, 0, 0, 0, 0]],
+      slide: [[0, 0], [1.16, 0], [1.3, 0.34], [1.78, 0.34], [1.82, 0], [4.2, 0]] },
+    2: { D: 3.6,   // bıçak: yüzü ışığa → ters çevir → ağız boyunca bak → parmaklarda tam tur → indir
+      k: [[0, 0, 0, 0, 0, 0, 0], [0.3, -0.18, 0.13, 0.1, 0, 0.3, 0.1], [0.7, -0.22, 0.16, 0.14, 0, 1.0, 0.3], [1.0, -0.22, 0.17, 0.14, 0, 1.05, 0.33],
+          [1.36, -0.22, 0.2, 0.14, 0, 1.05, 0.33 + Math.PI], [1.8, -0.24, 0.2, 0.16, -0.25, 0.62, 0.3 + Math.PI], [2.2, -0.2, 0.17, 0.1, -0.08, 0.4, Math.PI],
+          [2.86, -0.18, 0.15, 0.08, 0, 0.25, Math.PI * 1.5], [3.6, 0, 0, 0, 0, 0, TW]],
+      spin: [[0, 0], [2.28, 0], [2.76, TW], [3.6, TW]] }
+  };
+  // Catmull-Rom (eşit olmayan zaman aralıkları için teğetli Hermite)
+  function trackAt(K, t, c) {
+    const n = K.length; if (t <= K[0][0]) return K[0][c]; if (t >= K[n - 1][0]) return K[n - 1][c];
+    let i = 0; while (i < n - 2 && t > K[i + 1][0]) i++;
+    const a = K[i], b = K[i + 1], h = b[0] - a[0], u = (t - a[0]) / h;
+    const pa = K[Math.max(0, i - 1)], pb = K[Math.min(n - 1, i + 2)];
+    const ma = i > 0 ? (b[c] - pa[c]) / (b[0] - pa[0]) * h : 0, mb = i + 2 < n ? (pb[c] - a[c]) / (pb[0] - a[0]) * h : 0;
+    const u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * ma + (-2 * u3 + 3 * u2) * b[c] + (u3 - u2) * mb;
+  }
+  const insF = { p: new Float32Array(6), v: new Float32Array(6) };   // yay takipçisi: ağırlık ve oturma salınımı
+  function inspFollow(tg, dt) {
+    const K = 300, C = 24, h = Math.min(dt, 0.05), steps = Math.ceil(h / 0.008), d = h / steps;
+    for (let s = 0; s < steps; s++) for (let i = 0; i < 6; i++) { const a = (tg[i] - insF.p[i]) * K - insF.v[i] * C; insF.v[i] += a * d; insF.p[i] += insF.v[i] * d; }
+  }
 
   // ---------- malzemeler ----------
   const mat = (color, metal, rough) => new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough });
@@ -1511,9 +1557,21 @@ window.VM3D = (function () {
     arm(g, rh, [0.95, -1.7, 3.6]);
     indexFinger(g, [0.0, -0.13, 0.78], [0.0, -0.24, 0.47]);
     // sol el: pompanın altından kavrar (eliyle birlikte kayar)
+    const lhIdx = pump.children.length;
     const lh = fist(0.17, -Math.PI / 2, 1, { fingers: 4 }); lh.position.set(0, -0.06, -1.35); pump.add(lh);
     arm(pump, lh, [-1.9, -1.5, 0.9]);
-    g.userData = { pump, muzzle: new THREE.Vector3(0, 0.16, -2.95), kick: 0.5, z: 0.2, game: { x: 0.46, y: -1.0, z: -3.0, ry: 0.08, rx: -0.04 } }; return g;
+    const lhParts = pump.children.slice(lhIdx);
+    // fişeği havada yakalayan sol el (pompadan ayrılınca görünür)
+    const catchG = new THREE.Group(); catchG.visible = false; g.add(catchG);
+    const ch = fist(0.17, -Math.PI / 2, 1, { fingers: 4 }); catchG.add(ch);
+    arm(catchG, ch, [-1.9, -1.44, 2.25]);
+    // fişek: kırmızı plastik gövde + pirinç dip (yalnız incelemede görünür)
+    const shellG = new THREE.Group(); shellG.visible = false; g.add(shellG);
+    { const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 18), new THREE.MeshStandardMaterial({ color: 0x9a1c14, roughness: 0.55, metalness: 0.05 })); hull.position.y = 0.05; shellG.add(hull);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.1, 18), gold); cap.position.y = -0.16; shellG.add(cap);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.018, 18), gold); rim.position.y = -0.21; shellG.add(rim);
+      const crimp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.03, 18), new THREE.MeshStandardMaterial({ color: 0x6e120c, roughness: 0.6 })); crimp.position.y = 0.235; shellG.add(crimp); }
+    g.userData = { pump, lhParts, catchG, shellG, muzzle: new THREE.Vector3(0, 0.16, -2.95), kick: 0.5, z: 0.2, game: { x: 0.46, y: -1.0, z: -3.0, ry: 0.08, rx: -0.04 } }; return g;
   }
   function gunTex(base, dots, lines) {   // ince yüzey dokusu: parkerize çelik / polimer / dürtülmüş kabza
     const t = document.createElement("canvas"); t.width = t.height = 128; const c = t.getContext("2d");
@@ -2065,35 +2123,52 @@ window.VM3D = (function () {
         if (rk > 0.74 && rk < 0.88) u.pump.position.z = Math.sin((rk - 0.74) / 0.14 * Math.PI) * 0.4;
       }
     }
-    // ---- SİLAHI İNCELE (T): kaldır, bir yüzünü göster, mekanizmayı kontrol et, öbür yüzünü göster, indir ----
-    const it = mode === "game" && !(rk > 0) ? (p.inspT || 0) : 0;
-    if (it > 0 && swT >= 1) {
-      const s = 1 - it, seg = (a, b) => ease((s - a) / (b - a));
-      const P = seg(0, 0.13) * (1 - seg(0.86, 1)), br = Math.sin(tNow * 2.1) * 0.012 * P;     // kaldırıp indirme + nefes
-      const A = seg(0.13, 0.3) - seg(0.5, 0.62), B = seg(0.62, 0.75) - seg(0.84, 0.96);       // birinci / ikinci yüz
-      if (wi === 1) {          // tabanca: sağ yüzü, sürgü kontrolü (namlu yatağına bakış), sol yüz ve nişangâha bakış
-        g.position.x += -0.36 * P; g.position.y += 0.2 * P + br; g.position.z += 0.32 * P;
-        g.rotation.y += 0.22 * P + 1.0 * A + 0.15 * B; g.rotation.z += 0.8 * A - 0.75 * B; g.rotation.x += 0.1 * A + 0.1 * B;
-        const pc = seg(0.32, 0.38) * (1 - seg(0.5, 0.55));
-        if (u.pump) u.pump.position.z = Math.max(u.pump.position.z, 0.22 * pc);
-        if (u.lhG) { const away = P * (1 - pc); u.lhG.position.x += -0.35 * away + 0.12 * pc; u.lhG.position.y += -2.3 * away + 0.42 * pc; u.lhG.position.z += 0.55 * away - 0.55 * pc; }
-        g.rotation.y += 0.12 * pc; g.position.y += 0.05 * pc;
-      } else if (wi === 0) {   // pompalı: yana yatır, yarım pompa ile fişeği gör, öbür yana çevir, namluyu kaldır
-        g.position.x += -0.28 * P; g.position.y += 0.16 * P + br; g.position.z += 0.42 * P;
-        g.rotation.y += 0.18 * P + 0.55 * A + 0.1 * B; g.rotation.z += -0.85 * A + 0.65 * B; g.rotation.x += 0.08 * A + 0.06 * B;
-        const pc = seg(0.3, 0.37) * (1 - seg(0.44, 0.5));
-        if (u.pump) u.pump.position.z = Math.max(u.pump.position.z, 0.24 * pc);
-        g.position.y -= Math.sin(Math.min(1, Math.max(0, (s - 0.5) / 0.05)) * Math.PI) * 0.04;   // pompayı kapatırken silkinme
-      } else if (wi === 3) {   // MP5: sağ yüz, kurma kolunu çek, şarjöre vur, sol yüz ve dürbüne bakış
-        g.position.x += -0.3 * P; g.position.y += 0.18 * P + br; g.position.z += 0.36 * P;
-        g.rotation.y += 0.2 * P + 0.75 * A + 0.12 * B; g.rotation.z += 0.65 * A - 0.7 * B; g.rotation.x += 0.06 * A + 0.08 * B;
-        const pc = seg(0.3, 0.36) * (1 - seg(0.42, 0.45));
-        if (u.pump) u.pump.position.z = Math.max(u.pump.position.z, 0.32 * pc);
-        const tap = Math.max(0, Math.min(1, (s - 0.53) / 0.06)); g.position.y += Math.sin(tap * Math.PI) * 0.06; g.rotation.x -= Math.sin(tap * Math.PI) * 0.05;
-      } else if (wi === 2) {   // bıçak: yüzünü ışığa tut, bileği çevirip öbür yüz, ağzı boyunca bak
-        g.position.x += -0.22 * P; g.position.y += 0.14 * P + br; g.position.z += 0.12 * P;
-        g.rotation.y += 0.2 * P + 0.9 * A + 0.35 * B; g.rotation.z += 0.3 * A + Math.PI * (seg(0.5, 0.64) - seg(0.86, 0.97)); g.rotation.x += -0.22 * B;
+    // ---- SİLAHI İNCELE (T): anahtar kare yolu + yay takipçisi (bitince ya da kesilince yumuşakça yerine oturur) ----
+    {
+      const it = mode === "game" && !(rk > 0) && swT >= 1 ? (p.inspT || 0) : 0, J = INSP[wi];
+      const tg = [0, 0, 0, 0, 0, 0];
+      let ts = 0;
+      if (u.catchG && !(it > 0)) { u.catchG.visible = false; u.shellG.visible = false; for (const m of u.lhParts) m.visible = true; }
+      if (it > 0 && J) { ts = (1 - it) * J.D; for (let c = 0; c < 6; c++) tg[c] = trackAt(J.k, ts, c + 1); }
+      else for (let c = 3; c < 6; c++) { const q = insF.p[c]; if (Math.abs(q) > Math.PI) insF.p[c] = Math.atan2(Math.sin(q), Math.cos(q)); }   // tam turlar sıfıra sarılır
+      if (mode === "game") inspFollow(tg, dt);
+      const F = insF.p, act = it > 0 || Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(F[2]) + Math.abs(F[3]) + Math.abs(F[4]) + Math.abs(F[5]) > 0.002;
+      if (act && mode === "game") {
+        const br = Math.sin(tNow * 2.1) * 0.01 * Math.min(1, Math.abs(F[1]) * 6);      // nefes
+        g.position.x += F[0]; g.position.y += F[1] + br; g.position.z += F[2];
+        g.rotation.x += F[3]; g.rotation.y += F[4]; g.rotation.z += F[5];
       }
+      if (it > 0 && J) {
+        if (J.slide && u.pump) u.pump.position.z = Math.max(u.pump.position.z, trackAt(J.slide, ts, 1));
+        if (J.mag && V.mag) { const out = trackAt(J.mag, ts, 1); if (out > 0.01) { V.mag.visible = true; V.mag.position.set(0, -0.56 - 0.92 * out, 0.46 + 0.39 * out); } }
+        if (J.lh && u.lhG) { u.lhG.position.x += trackAt(J.lh, ts, 1); u.lhG.position.y += trackAt(J.lh, ts, 2); u.lhG.position.z += trackAt(J.lh, ts, 3); }
+        if (J.spin && u.kb) u.kb.rotation.x += trackAt(J.spin, ts, 1);
+        if (J.hand && u.catchG) {
+          const on = ts > 1.26 && ts < 2.98;
+          u.catchG.visible = on; for (const m of u.lhParts) m.visible = !on; if (!on) u.shellG.visible = false;
+          if (on) {
+            const hx = trackAt(J.hand, ts, 1), hy = trackAt(J.hand, ts, 2), hz = trackAt(J.hand, ts, 3);
+            u.catchG.position.set(hx, hy, hz); u.catchG.rotation.set(0, 0, -0.35 * Math.sin(Math.min(1, (ts - 1.26) / 1.7) * Math.PI));
+            const S0 = u.shellG; S0.visible = ts > 1.28 && ts < 2.8;
+            if (ts <= 1.62) {                       // atılma: kapaktan yukarı yay çizip dönerek uçar
+              const q = Math.max(0, (ts - 1.28) / 0.34), sx = 0.24, sy = 0.16, sz = 0.1, ex = hx, ey = hy + 0.1, ez = hz + 0.06;
+              S0.position.set(sx + (ex - sx) * q, sy + (ey - sy) * q + 0.38 * Math.sin(q * Math.PI), sz + (ez - sz) * q);
+              S0.rotation.set(Math.PI / 2 + q * TW * 1.5, q * 1.2, q * 0.8);
+            } else if (ts <= 2.6) {                 // elde: bakmak için çevirir (pirinç dip görünür)
+              const look = ease((ts - 1.9) / 0.3) * (1 - ease((ts - 2.38) / 0.2));
+              S0.position.set(hx, hy + 0.1, hz + 0.06); S0.rotation.set(Math.PI / 2 - 0.4 * look, 1.2 * look, 0.25);
+            } else {                                // yatağa sürülür
+              const q = ease((ts - 2.6) / 0.2);
+              S0.position.set(hx + (0.22 - hx) * q, hy + 0.1 + (0.14 - hy - 0.1) * q, hz + 0.06 + (0.12 - hz - 0.06) * q);
+              S0.rotation.set(Math.PI / 2, 0, 0.25 * (1 - q)); S0.scale.setScalar(1 - 0.35 * q);
+            }
+            if (ts < 2.6) S0.scale.setScalar(1);
+          }
+        }
+        if (J.pspin && u.piv) { const a = trackAt(J.pspin, ts, 1); if (a < -0.01 && a > -TW + 0.01) { u.piv.rotation.x += a; u.rhG.visible = false; u.ohG.visible = true; } }   // tetik parmağında tam tur
+        const sw = ease(ts / J.D);                                                          // ışık silahın üstünden süzülür
+        key.position.set(-3 + 6.5 * sw, 4 - 1.5 * Math.sin(sw * Math.PI), 3); key.intensity = 0.85 * (1 + 0.35 * Math.sin(sw * Math.PI));
+      } else key.position.set(-3, 4, 3);
     }
     if (wi === 2 && swT < 1) { g.rotation.x += (1 - ease(swT)) * Math.PI * 2; g.position.y += Math.sin(swT * Math.PI) * 0.45; }
     // namlu ateşi
@@ -6218,7 +6293,7 @@ window.HERO3D = (function () {
         updateHUD();
       }
       // Silahı incele (T): eldeki silahı kaldırıp evirip çevirir; ateş, silah değiştirme veya doldurma keser
-      const INSPECT_DUR = [3.2, 3.0, 2.6, 3.2];
+      const INSPECT_DUR = [5.4, 4.2, 3.6, 4.2];
       function inspectWeapon() {
         if (state.mode !== "playing") return;
         const p = state.player;
@@ -6276,25 +6351,37 @@ window.HERO3D = (function () {
       // İnceleme sesleri: kumaş hışırtısı, elde dönen silahın tıkırtısı, mekanizma sesi (sürgü / pompa / kurma kolu)
       audio.playInspect = function (w) {
         if (!this.ensureContext()) return;
-        const D = [3.2, 3.0, 2.6, 3.2][w - 1] || 3;
-        this.fx({ rv: 0.3, pan: 0.1 }, () => {
-          this.fx({ buf: "pink" }, () => this.noise(0.02, 0.3, 0.1, "bandpass", 700, 400, 0.1));               // kaldırırken giysi hışırtısı
-          this.fx({ buf: "pink" }, () => this.noise(D * 0.15, 0.22, 0.07, "bandpass", 1200, 600, 0.08));      // bileği çevirme
-          this.fx({ buf: "pink" }, () => this.noise(D * 0.62, 0.22, 0.07, "bandpass", 1100, 700, 0.08));
-          if (w === 2) {          // tabanca: sürgü geri, bekle, ileri kapanış
-            this.metal(D * 0.33, 0.05, [2600, 4100], 0.35); this.noise(D * 0.33, 0.05, 0.1, "bandpass", 3000, 1800, 0.002);
-            this.metal(D * 0.51, 0.07, [1900, 3300, 5200], 0.5); this.tone(D * 0.51, 0.05, 0.12, "sine", 190, 90, 0.002);
-          } else if (w === 1) {   // pompalı: kızak yarı geri ve ileri
-            this.fx({ buf: "pink" }, () => this.noise(D * 0.31, 0.12, 0.22, "bandpass", 900, 2400, 0.01)); this.metal(D * 0.35, 0.05, [1500, 2600], 0.3);
-            this.fx({ buf: "pink" }, () => this.noise(D * 0.45, 0.1, 0.24, "bandpass", 2200, 900, 0.01)); this.metal(D * 0.49, 0.08, [1200, 2200, 3600], 0.55); this.tone(D * 0.49, 0.06, 0.16, "sine", 160, 80, 0.002);
-          } else if (w === 4) {   // MP5: kurma kolu, kapanış, şarjöre tokat
-            this.metal(D * 0.31, 0.05, [2300, 3900], 0.35); this.noise(D * 0.31, 0.06, 0.12, "bandpass", 2600, 1500, 0.002);
-            this.metal(D * 0.43, 0.08, [1700, 2900, 4800], 0.55); this.tone(D * 0.43, 0.05, 0.12, "sine", 170, 85, 0.002);
-            this.noise(D * 0.55, 0.05, 0.2, "lowpass", 1200, 250, 0.002); this.tone(D * 0.55, 0.06, 0.18, "sine", 120, 60, 0.002);
-          } else {                // bıçak: çeliğin hafif çınlaması
-            this.metal(D * 0.3, 0.3, [3600, 5400, 7900], 0.06); this.metal(D * 0.6, 0.25, [3300, 5100], 0.05);
+        const rustle = (t, len, v, f) => this.fx({ buf: "pink" }, () => this.noise(t, len, v, "bandpass", f, f * 0.55, len * 0.4));
+        const clack = (t, v, fr) => { this.metal(t, 0.07, fr, 0.5 * v); this.noise(t, 0.05, 0.14 * v, "bandpass", 2600, 1500, 0.002); this.tone(t, 0.05, 0.14 * v, "sine", 180, 85, 0.002); };
+        const tick = (t, v) => { this.metal(t, 0.04, [2700, 4300], 0.32 * v); this.noise(t, 0.035, 0.08 * v, "highpass", 3500, 2500, 0.002); };
+        const thump = (t, v) => { this.noise(t, 0.06, 0.2 * v, "lowpass", 1100, 220, 0.002); this.tone(t, 0.07, 0.2 * v, "sine", 120, 55, 0.002); };
+        const whoosh = (t, len) => this.fx({ buf: "pink" }, () => this.noise(t, len, 0.16, "bandpass", 500, 2600, len * 0.45));
+        this.fx({ rv: 0.28, pan: 0.1 }, () => {
+          rustle(0.02, 0.32, 0.1, 700);
+          if (w === 2) {          // tabanca
+            rustle(0.55, 0.22, 0.07, 1100); tick(1.42, 1); this.fx({ buf: "pink" }, () => this.noise(1.42, 0.1, 0.1, "bandpass", 1800, 3200, 0.01));
+            clack(1.88, 1, [1900, 3300, 5200]); tick(2.06, 0.8); this.fx({ buf: "pink" }, () => this.noise(2.08, 0.14, 0.1, "bandpass", 900, 1600, 0.02));
+            thump(2.55, 1.1); clack(2.56, 0.7, [1500, 2600]); rustle(2.85, 0.25, 0.07, 1000);
+            whoosh(3.42, 0.32); thump(3.76, 0.8); tick(3.77, 0.6); rustle(3.9, 0.28, 0.08, 650);
+          } else if (w === 1) {   // pompalı: pompa geri, fişek fırlar, havada yakalanır, yatağa sürülür, pompa kapanır
+            rustle(0.62, 0.25, 0.07, 1000);
+            this.fx({ buf: "pink" }, () => this.noise(1.1, 0.18, 0.24, "bandpass", 900, 2400, 0.01)); clack(1.27, 0.9, [1300, 2400]);
+            this.metal(1.29, 0.05, [3100, 4700], 0.25); whoosh(1.3, 0.3);                          // fişek dışarı
+            thump(1.62, 0.7); this.fx({ buf: "pink" }, () => this.noise(1.62, 0.08, 0.12, "bandpass", 1400, 700, 0.005));   // eldivenle yakalama
+            rustle(2.05, 0.25, 0.06, 1000);
+            tick(2.62, 0.7); this.fx({ buf: "pink" }, () => this.noise(2.64, 0.12, 0.1, "bandpass", 1600, 2600, 0.01)); tick(2.79, 1);   // yatağa sürme
+            this.fx({ buf: "pink" }, () => this.noise(2.98, 0.1, 0.24, "bandpass", 2200, 900, 0.01)); clack(3.07, 1.2, [1200, 2200, 3600]);
+            rustle(3.5, 0.28, 0.08, 900); whoosh(4.38, 0.2); thump(4.68, 1); rustle(5.05, 0.28, 0.08, 650);
+          } else if (w === 4) {   // MP5
+            rustle(0.6, 0.25, 0.07, 1000);
+            this.fx({ buf: "pink" }, () => this.noise(1.16, 0.12, 0.12, "bandpass", 1600, 3000, 0.01)); tick(1.3, 1.1);
+            thump(1.79, 1.3); clack(1.8, 1.2, [1700, 2900, 4800]); rustle(2.2, 0.28, 0.08, 900);
+            rustle(3.0, 0.3, 0.06, 800); rustle(3.9, 0.28, 0.08, 650);
+          } else {                // bıçak
+            this.metal(0.62, 0.32, [3600, 5400, 7900], 0.06); whoosh(1.08, 0.28); this.metal(1.38, 0.25, [3300, 5100], 0.05);
+            this.noise(1.6, 0.35, 0.035, "highpass", 6000, 4500, 0.1);
+            whoosh(2.28, 0.48); tick(2.78, 0.7); rustle(3.3, 0.25, 0.08, 650);
           }
-          this.fx({ buf: "pink" }, () => this.noise(D * 0.9, 0.25, 0.08, "bandpass", 650, 380, 0.1));           // indirirken
         });
       };
       audio.playKnifeTwirl = function () {
