@@ -1174,7 +1174,7 @@ body.is-fs{padding:0!important}
             <div class="control-item"><span>Koş</span><span class="key-cap">JOYSTICK'İ UCA İT</span></div>
             <div class="control-item"><span>Bakış</span><span class="key-cap">EKRANDA SÜRÜKLE</span></div>
             <div class="control-item"><span>Ateş</span><span class="key-cap">ATEŞ (BASILI TUT)</span></div>
-            <div class="control-item"><span>Silah / Bıçak</span><span class="key-cap">🔫 / 🔪</span></div><div class="control-item"><span>Bıçak Çevir</span><span class="key-cap">Y</span></div><div class="control-item"><span>Kroki (isteğe bağlı)</span><span class="key-cap">O</span></div>
+            <div class="control-item"><span>Silah / Bıçak</span><span class="key-cap">🔫 / 🔪</span></div><div class="control-item"><span>Bıçak Çevir</span><span class="key-cap">Y</span></div><div class="control-item"><span>Silahı İncele</span><span class="key-cap">T</span></div><div class="control-item"><span>Kroki (isteğe bağlı)</span><span class="key-cap">O</span></div>
             <div class="control-item"><span>El Bombası</span><span class="key-cap">💣</span></div>
           </div>
           <div class="controls-grid kb">
@@ -1295,7 +1295,7 @@ MISIR HÜKÜMETİ
             <div class="control-item"><span>Koş</span><span class="key-cap">JOYSTICK'İ UCA İT</span></div>
             <div class="control-item"><span>Bakış</span><span class="key-cap">EKRANDA SÜRÜKLE</span></div>
             <div class="control-item"><span>Ateş</span><span class="key-cap">ATEŞ (BASILI TUT)</span></div>
-            <div class="control-item"><span>Silah / Bıçak</span><span class="key-cap">🔫 / 🔪</span></div><div class="control-item"><span>Bıçak Çevir</span><span class="key-cap">Y</span></div><div class="control-item"><span>Kroki (isteğe bağlı)</span><span class="key-cap">O</span></div>
+            <div class="control-item"><span>Silah / Bıçak</span><span class="key-cap">🔫 / 🔪</span></div><div class="control-item"><span>Bıçak Çevir</span><span class="key-cap">Y</span></div><div class="control-item"><span>Silahı İncele</span><span class="key-cap">T</span></div><div class="control-item"><span>Kroki (isteğe bağlı)</span><span class="key-cap">O</span></div>
             <div class="control-item"><span>El Bombası</span><span class="key-cap">💣</span></div>
           </div>
           <div class="controls-grid kb">
@@ -2063,6 +2063,36 @@ window.VM3D = (function () {
         const out = rk < 0.42 ? ease((rk - 0.12) / 0.25) * 1.6 : 1.6 * (1 - ease((rk - 0.46) / 0.22));
         V.mag.visible = rk > 0.1 && rk < 0.72; V.mag.position.set(0, -0.56 - 0.92 * out, 0.46 + 0.39 * out);
         if (rk > 0.74 && rk < 0.88) u.pump.position.z = Math.sin((rk - 0.74) / 0.14 * Math.PI) * 0.4;
+      }
+    }
+    // ---- SİLAHI İNCELE (T): kaldır, bir yüzünü göster, mekanizmayı kontrol et, öbür yüzünü göster, indir ----
+    const it = mode === "game" && !(rk > 0) ? (p.inspT || 0) : 0;
+    if (it > 0 && swT >= 1) {
+      const s = 1 - it, seg = (a, b) => ease((s - a) / (b - a));
+      const P = seg(0, 0.13) * (1 - seg(0.86, 1)), br = Math.sin(tNow * 2.1) * 0.012 * P;     // kaldırıp indirme + nefes
+      const A = seg(0.13, 0.3) - seg(0.5, 0.62), B = seg(0.62, 0.75) - seg(0.84, 0.96);       // birinci / ikinci yüz
+      if (wi === 1) {          // tabanca: sağ yüzü, sürgü kontrolü (namlu yatağına bakış), sol yüz ve nişangâha bakış
+        g.position.x += -0.36 * P; g.position.y += 0.2 * P + br; g.position.z += 0.32 * P;
+        g.rotation.y += 0.22 * P + 1.0 * A + 0.15 * B; g.rotation.z += 0.8 * A - 0.75 * B; g.rotation.x += 0.1 * A + 0.1 * B;
+        const pc = seg(0.32, 0.38) * (1 - seg(0.5, 0.55));
+        if (u.pump) u.pump.position.z = Math.max(u.pump.position.z, 0.22 * pc);
+        if (u.lhG) { const away = P * (1 - pc); u.lhG.position.x += -0.35 * away + 0.12 * pc; u.lhG.position.y += -2.3 * away + 0.42 * pc; u.lhG.position.z += 0.55 * away - 0.55 * pc; }
+        g.rotation.y += 0.12 * pc; g.position.y += 0.05 * pc;
+      } else if (wi === 0) {   // pompalı: yana yatır, yarım pompa ile fişeği gör, öbür yana çevir, namluyu kaldır
+        g.position.x += -0.28 * P; g.position.y += 0.16 * P + br; g.position.z += 0.42 * P;
+        g.rotation.y += 0.18 * P + 0.55 * A + 0.1 * B; g.rotation.z += -0.85 * A + 0.65 * B; g.rotation.x += 0.08 * A + 0.06 * B;
+        const pc = seg(0.3, 0.37) * (1 - seg(0.44, 0.5));
+        if (u.pump) u.pump.position.z = Math.max(u.pump.position.z, 0.24 * pc);
+        g.position.y -= Math.sin(Math.min(1, Math.max(0, (s - 0.5) / 0.05)) * Math.PI) * 0.04;   // pompayı kapatırken silkinme
+      } else if (wi === 3) {   // MP5: sağ yüz, kurma kolunu çek, şarjöre vur, sol yüz ve dürbüne bakış
+        g.position.x += -0.3 * P; g.position.y += 0.18 * P + br; g.position.z += 0.36 * P;
+        g.rotation.y += 0.2 * P + 0.75 * A + 0.12 * B; g.rotation.z += 0.65 * A - 0.7 * B; g.rotation.x += 0.06 * A + 0.08 * B;
+        const pc = seg(0.3, 0.36) * (1 - seg(0.42, 0.45));
+        if (u.pump) u.pump.position.z = Math.max(u.pump.position.z, 0.32 * pc);
+        const tap = Math.max(0, Math.min(1, (s - 0.53) / 0.06)); g.position.y += Math.sin(tap * Math.PI) * 0.06; g.rotation.x -= Math.sin(tap * Math.PI) * 0.05;
+      } else if (wi === 2) {   // bıçak: yüzünü ışığa tut, bileği çevirip öbür yüz, ağzı boyunca bak
+        g.position.x += -0.22 * P; g.position.y += 0.14 * P + br; g.position.z += 0.12 * P;
+        g.rotation.y += 0.2 * P + 0.9 * A + 0.35 * B; g.rotation.z += 0.3 * A + Math.PI * (seg(0.5, 0.64) - seg(0.86, 0.97)); g.rotation.x += -0.22 * B;
       }
     }
     if (wi === 2 && swT < 1) { g.rotation.x += (1 - ease(swT)) * Math.PI * 2; g.position.y += Math.sin(swT * Math.PI) * 0.45; }
@@ -6187,6 +6217,14 @@ window.HERO3D = (function () {
         hitSrc = "knife"; hitEnemy(target, dmg); hitSrc = "";
         updateHUD();
       }
+      // Silahı incele (T): eldeki silahı kaldırıp evirip çevirir; ateş, silah değiştirme veya doldurma keser
+      const INSPECT_DUR = [3.2, 3.0, 2.6, 3.2];
+      function inspectWeapon() {
+        if (state.mode !== "playing") return;
+        const p = state.player;
+        if ((p.inspT || 0) > 0 || (p.rk || 0) > 0 || p.scoped || (p.gtwT || 0) > 0 || (p.twirlT || 0) > 0 || (p.supT || 0) > 0 || p.stabT > 0) return;
+        p.inspT = 1; p.inspW = p.weapon; audio.playInspect(p.weapon);
+      }
       // Bıçak çevirme gösterisi (Y): bıçak elde değilse önce çekilir
       function knifeTwirl() {
         if (state.mode !== "playing") return;
@@ -6235,6 +6273,30 @@ window.HERO3D = (function () {
           this.metal(2.38, 0.07, [2400, 4300, 6100], 0.55); this.noise(2.38, 0.06, 0.16, "bandpass", 2500, 1500, 0.002);
         });
       };
+      // İnceleme sesleri: kumaş hışırtısı, elde dönen silahın tıkırtısı, mekanizma sesi (sürgü / pompa / kurma kolu)
+      audio.playInspect = function (w) {
+        if (!this.ensureContext()) return;
+        const D = [3.2, 3.0, 2.6, 3.2][w - 1] || 3;
+        this.fx({ rv: 0.3, pan: 0.1 }, () => {
+          this.fx({ buf: "pink" }, () => this.noise(0.02, 0.3, 0.1, "bandpass", 700, 400, 0.1));               // kaldırırken giysi hışırtısı
+          this.fx({ buf: "pink" }, () => this.noise(D * 0.15, 0.22, 0.07, "bandpass", 1200, 600, 0.08));      // bileği çevirme
+          this.fx({ buf: "pink" }, () => this.noise(D * 0.62, 0.22, 0.07, "bandpass", 1100, 700, 0.08));
+          if (w === 2) {          // tabanca: sürgü geri, bekle, ileri kapanış
+            this.metal(D * 0.33, 0.05, [2600, 4100], 0.35); this.noise(D * 0.33, 0.05, 0.1, "bandpass", 3000, 1800, 0.002);
+            this.metal(D * 0.51, 0.07, [1900, 3300, 5200], 0.5); this.tone(D * 0.51, 0.05, 0.12, "sine", 190, 90, 0.002);
+          } else if (w === 1) {   // pompalı: kızak yarı geri ve ileri
+            this.fx({ buf: "pink" }, () => this.noise(D * 0.31, 0.12, 0.22, "bandpass", 900, 2400, 0.01)); this.metal(D * 0.35, 0.05, [1500, 2600], 0.3);
+            this.fx({ buf: "pink" }, () => this.noise(D * 0.45, 0.1, 0.24, "bandpass", 2200, 900, 0.01)); this.metal(D * 0.49, 0.08, [1200, 2200, 3600], 0.55); this.tone(D * 0.49, 0.06, 0.16, "sine", 160, 80, 0.002);
+          } else if (w === 4) {   // MP5: kurma kolu, kapanış, şarjöre tokat
+            this.metal(D * 0.31, 0.05, [2300, 3900], 0.35); this.noise(D * 0.31, 0.06, 0.12, "bandpass", 2600, 1500, 0.002);
+            this.metal(D * 0.43, 0.08, [1700, 2900, 4800], 0.55); this.tone(D * 0.43, 0.05, 0.12, "sine", 170, 85, 0.002);
+            this.noise(D * 0.55, 0.05, 0.2, "lowpass", 1200, 250, 0.002); this.tone(D * 0.55, 0.06, 0.18, "sine", 120, 60, 0.002);
+          } else {                // bıçak: çeliğin hafif çınlaması
+            this.metal(D * 0.3, 0.3, [3600, 5400, 7900], 0.06); this.metal(D * 0.6, 0.25, [3300, 5100], 0.05);
+          }
+          this.fx({ buf: "pink" }, () => this.noise(D * 0.9, 0.25, 0.08, "bandpass", 650, 380, 0.1));           // indirirken
+        });
+      };
       audio.playKnifeTwirl = function () {
         if (!this.ensureContext()) return;
         this.fx({ rv: 0.4, pan: 0.12 }, () => {
@@ -6248,7 +6310,7 @@ window.HERO3D = (function () {
           this.noise(1.48, 0.4, 0.05, "highpass", 6500, 4000, 0.15);
         });
       };
-      function shootWeapon() { if (!X.canShoot()) return; const q = state.player, w = q.weapon, sm = w === 2 || w === 4, before = sm ? q.pAmmo : q.ammo; aimAssist(); if (w === 3) knifeStab(); else if (w === 4) shootMP5(); else if (w === 2) shootPistol(); else shootShotgun(); X.shot(w, before - (sm ? q.pAmmo : q.ammo)); TALE.noise(w); }
+      function shootWeapon() { if (!X.canShoot()) return; state.player.inspT = 0; const q = state.player, w = q.weapon, sm = w === 2 || w === 4, before = sm ? q.pAmmo : q.ammo; aimAssist(); if (w === 3) knifeStab(); else if (w === 4) shootMP5(); else if (w === 2) shootPistol(); else shootShotgun(); X.shot(w, before - (sm ? q.pAmmo : q.ammo)); TALE.noise(w); }
 
       function shootPistol() {
         if (state.mode !== "playing") return;
@@ -9799,6 +9861,7 @@ window.HERO3D = (function () {
         if (p.knifeCd > 0) p.knifeCd -= dt;
         if (p.stabT > 0) p.stabT = Math.max(0, p.stabT - dt * 3.2);
         if (p.twirlT > 0) p.twirlT = Math.max(0, p.twirlT - dt / 1.7);
+        if (p.inspT > 0) p.inspT = (p.weapon !== p.inspW || p.rk > 0 || p.scoped || p.stabT > 0 || p.gtwT > 0 || p.twirlT > 0 || p.supT > 0) ? 0 : Math.max(0, p.inspT - dt / (INSPECT_DUR[(p.weapon || 1) - 1] || 3));
         if (p.gtwT > 0) p.gtwT = (p.weapon !== 2 || p.rk > 0) ? 0 : Math.max(0, p.gtwT - dt / 2.6);
         if (p.supT > 0) p.supT = p.weapon !== 2 ? 0 : Math.max(0, p.supT - dt / 1.3);
         if (p._twirlQ > 0) { p._twirlQ -= dt; if (p._twirlQ <= 0) { p._twirlQ = 0; if (p.weapon === 3 && state.mode === "playing") { p.twirlT = 1; audio.playKnifeTwirl(); } } }
@@ -9818,6 +9881,7 @@ window.HERO3D = (function () {
           if (edge("Digit1")) setWeapon(1); else if (edge("Digit2")) setWeapon(2); else if (edge("Digit3")) setWeapon(3); else if (edge("Digit4")) setWeapon(4); else if (edge("KeyX")) setWeapon(p.weapon % 4 + 1);
           if (edge("KeyF")) knifeStab();
           if (edge("KeyY")) knifeTwirl();
+          if (edge("KeyT")) inspectWeapon();
           if (edge("KeyZ") && canScope(p)) p.scoped = !p.scoped;
           if (state._lastAmmo !== undefined && p.ammo > state._lastAmmo) p.pAmmo = Math.min(99, p.pAmmo + (p.ammo - state._lastAmmo) * 3);
         }
