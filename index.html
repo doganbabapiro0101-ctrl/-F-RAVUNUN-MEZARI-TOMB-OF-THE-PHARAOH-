@@ -9967,6 +9967,7 @@ window.HERO3D = (function () {
         const d = fcImg.data, hz = horizon * fh / height, T = Math.tan(fov * 0.5), proj = (width * 0.5) / T;
         const fx = Math.cos(p.dir), fy = Math.sin(p.dir), rx = -fy, ry = fx, fl = frameFlicker;
         const wat = !!(state.mapInfo && state.mapInfo.water);
+        if (wat) waterTick(p);
         for (let y = 0; y < fh; y++) {
           const pr = y + 0.5 - hz, isFloor = pr > 0, a = Math.abs(pr) * (height / fh);
           const perp = a < 0.6 ? 99 : 0.5 * proj / a;
@@ -10146,44 +10147,84 @@ window.HERO3D = (function () {
 
       // ===== GERÇEKÇİ SU: dalga eğimleri, ışık parıltısı, altında seçilen zemin, duvar ve meşale yansımaları =====
       let WATER_N = null, _wref = [];
+      const WN_N = 128, WN_M = 127, WN_S = 7;   // dalga haritası 128x128
       function waterNormals() {
-        const n = 64, H = new Float32Array(n * n), NX = new Float32Array(n * n), NY = new Float32Array(n * n);
-        let s = 90731;
-        const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+        const n = WN_N, H = new Float32Array(n * n), NX = new Float32Array(n * n), NY = new Float32Array(n * n), C = new Float32Array(n * n);
+        let sd = 90731;
+        const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
         const waves = [];
-        for (let k = 0; k < 9; k++) { let i = Math.round((r() - 0.5) * 8), j = Math.round((r() - 0.5) * 8); if (!i && !j) i = 1; waves.push([i, j, r() * 6.28, 0.5 / Math.hypot(i, j)]); }
+        // rüzgârsız mağara suyu: geniş yavaş kabarmalar + çok sayıda küçük karışık dalgacık (frekans arttıkça genlik düşer)
+        for (let k = 0; k < 22; k++) {
+          const f = k < 5 ? 1 + (r() * 2 | 0) : k < 12 ? 3 + (r() * 4 | 0) : 7 + (r() * 9 | 0);
+          const ang = r() * 6.2832; let i = Math.round(Math.cos(ang) * f), j = Math.round(Math.sin(ang) * f); if (!i && !j) i = 1;
+          waves.push([i, j, r() * 6.28, 0.9 / Math.pow(Math.hypot(i, j), 1.15)]);
+        }
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
           let h = 0; const u = (x / n) * 6.2832, v = (y / n) * 6.2832;
           for (const [i, j, ph, a] of waves) h += Math.sin(u * i + v * j + ph) * a;
           H[y * n + x] = h;
         }
-        let mx = 0;
+        let mx = 0, mc = 0;
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-          const i = y * n + x, dx = H[y * n + ((x + 1) & 63)] - H[y * n + ((x + 63) & 63)], dy = H[((y + 1) & 63) * n + x] - H[((y + 63) & 63) * n + x];
-          NX[i] = dx; NY[i] = dy; mx = Math.max(mx, Math.abs(dx), Math.abs(dy));
+          const i = y * n + x, xp = y * n + ((x + 1) & WN_M), xm = y * n + ((x + WN_M) & WN_M), yp = ((y + 1) & WN_M) * n + x, ym = ((y + WN_M) & WN_M) * n + x;
+          NX[i] = H[xp] - H[xm]; NY[i] = H[yp] - H[ym]; mx = Math.max(mx, Math.abs(NX[i]), Math.abs(NY[i]));
+          C[i] = -(H[xp] + H[xm] + H[yp] + H[ym] - 4 * H[i]);      // eğrilik: ışığın odaklandığı yerler (kostik)
+          mc = Math.max(mc, Math.abs(C[i]));
         }
-        for (let i = 0; i < n * n; i++) { NX[i] /= mx; NY[i] /= mx; }
-        return [NX, NY];
+        for (let i = 0; i < n * n; i++) { NX[i] /= mx; NY[i] /= mx; const c = C[i] / mc; C[i] = Math.max(0.35, Math.min(2.2, 1 + Math.sign(c) * Math.pow(Math.abs(c), 0.7) * 1.4)); }
+        return [NX, NY, C];
+      }
+      // damla ve yürüme halkaları
+      const _rip = [];
+      let _ripNext = 0, _ripPX = 0, _ripPY = 0;
+      function waterTick(p) {
+        const t = performance.now() / 1000;
+        for (let i = _rip.length - 1; i >= 0; i--) if (t - _rip[i].t0 > 2.6) _rip.splice(i, 1);
+        if (t > _ripNext && _rip.length < 6) {             // tavandan damla
+          _ripNext = t + 0.5 + Math.random() * 1.3;
+          for (let k = 0; k < 6; k++) {
+            const a = Math.random() * 6.2832, d = 1 + Math.random() * 6, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
+            if (!isWallAt(x, y)) { _rip.push({ x, y, t0: t, a: 0.9 + Math.random() * 0.6 }); break; }
+          }
+        }
+        const mv = Math.hypot(p.x - _ripPX, p.y - _ripPY);
+        if (mv > 0.32 && _rip.length < 8) { _rip.push({ x: p.x, y: p.y, t0: t, a: 1.3 }); _ripPX = p.x; _ripPY = p.y; }   // ayağın etrafında halka
+        else if (mv > 2) { _ripPX = p.x; _ripPY = p.y; }
       }
       function waterRow(d, o, fw, X, Y, sx, sy, perp, fac, tl, lm, tex, fx, fy) {
-        const WN = WATER_N || (WATER_N = waterNormals()), NX = WN[0], NY = WN[1], t = performance.now() / 1000, fl = frameFlicker;
-        const clar = Math.exp(-perp * 0.42) * 0.62, a1 = t * 0.09, a2 = t * 0.06, dimP = Math.max(0, 1 - perp * 0.09) * fl;
-        const fres = 1 - Math.exp(-perp * 0.3);   // uzakta su ayna gibi kararır
+        const WN = WATER_N || (WATER_N = waterNormals()), NX = WN[0], NY = WN[1], CA = WN[2], t = performance.now() / 1000, fl = frameFlicker;
+        const att = 1 / (1 + perp * perp * 0.09);                   // uzakta dalga eğimi söner: titreyen bantlar oluşmaz
+        const clar = Math.exp(-perp * 0.42) * 0.85;                 // derinlik: uzakta zemin görünmez
+        const fres = 1 - Math.exp(-perp * 0.32);
+        const dimP = Math.max(0, 1 - perp * 0.09) * fl;
+        const a1 = t * 0.045, a2 = t * 0.032, a3 = t * 0.07;
+        // bu satıra yakın halkalar
+        const R = [];
+        for (const q of _rip) { const age = t - q.t0, mx = X + sx * fw * 0.5, my = Y + sy * fw * 0.5, half = Math.hypot(sx, sy) * fw * 0.5 + 1.6; if (Math.hypot(q.x - mx, q.y - my) < half) R.push(q.x, q.y, age, q.a * Math.exp(-age * 1.35)); }
+        const nR = R.length;
         for (let i = 0; i < fw; i++, o += 4, X += sx, Y += sy) {
-          const i1 = (((((Y * 0.5 + a1) * 64) | 0) & 63) << 6) | ((((X * 0.5 + a2) * 64) | 0) & 63);
-          const i2 = (((((Y * 0.85 - a2 * 1.4) * 64) | 0) & 63) << 6) | ((((X * 0.85 + a1 * 0.7) * 64) | 0) & 63);
-          const nx = NX[i1] + NX[i2] * 0.55, ny = NY[i1] + NY[i2] * 0.55;
-          const qx = X + nx * 0.07, qy = Y + ny * 0.07;
+          const i1 = (((((Y * 0.42 + a1) * WN_N) | 0) & WN_M) << WN_S) | ((((X * 0.42 - a2) * WN_N) | 0) & WN_M);
+          const i2 = (((((Y * 1.15 - a2) * WN_N) | 0) & WN_M) << WN_S) | ((((X * 1.15 + a3) * WN_N) | 0) & WN_M);
+          let nx = (NX[i1] + NX[i2] * 0.5) * att, ny = (NY[i1] + NY[i2] * 0.5) * att;
+          for (let k = 0; k < nR; k += 4) {
+            const dx = X - R[k], dy = Y - R[k + 1], d2 = dx * dx + dy * dy;
+            if (d2 < 2.4) { const dd = Math.sqrt(d2) + 1e-3, front = R[k + 2] * 0.85, w = Math.cos((dd - front) * 34) * R[k + 3] * Math.exp(-(dd - front) * (dd - front) * 18) * 0.9; nx += dx / dd * w; ny += dy / dd * w; }
+          }
+          // kırılma: dalga eğimi altındaki zemini kaydırır
+          const qx = X + nx * 0.05, qy = Y + ny * 0.05;
           const ti = (((((qy * 64) | 0) & 63) << 6) | (((qx * 64) | 0) & 63)) << 2;
+          const ci = (((((Y * 0.7 + a3) * WN_N) | 0) & WN_M) << WN_S) | ((((X * 0.7 + a1) * WN_N) | 0) & WN_M);
           let Lg = fac, warm = 0;
           if (lm) Lg = lightAt(lm, X, Y) * fl;
           else if (tl) { const g = lightAt(tl, X, Y) * dimP; if (g > Lg) { warm = Math.min(1, (g - Lg) * 2); Lg = g; } }
-          const tilt = -(nx * fx + ny * fy);   // kameraya dönük dalga yüzü ışığı geri yollar
-          const sp = tilt > 0.15 ? (tilt - 0.15) * (tilt - 0.15) * (2.2 + fres * 4) : 0;
-          const k = Lg * clar * (1 - fres * 0.6);
-          d[o] = tex[ti] * k * 0.62 + 4 + Lg * 9 + sp * Lg * (120 + warm * 170);
-          d[o + 1] = tex[ti + 1] * k * 0.82 + 11 + Lg * 22 + sp * Lg * (150 + warm * 80);
-          d[o + 2] = tex[ti + 2] * k * 0.84 + 13 + Lg * 24 + sp * Lg * (150 - warm * 60);
+          const k = Lg * clar * (1 - fres * 0.55) * (1 + (CA[ci] - 1) * Math.min(1, Lg * 1.4) * 0.85);   // ışık altta kostik desen yapar
+          const tilt = -(nx * fx + ny * fy);
+          const sp = tilt > 0.12 ? (tilt - 0.12) * (tilt - 0.12) * (2.6 + fres * 3.5) : 0;
+          const spec = sp * Lg * Lg;
+          const deep = 1 - clar;                                     // derin su: yeşilimsi koyu renk
+          d[o] = tex[ti] * k * 0.66 + 4 + deep * 5 + Lg * 12 + spec * (175 + warm * 150);
+          d[o + 1] = tex[ti + 1] * k * 0.88 + 11 + deep * 12 + Lg * 27 + spec * (195 + warm * 80);
+          d[o + 2] = tex[ti + 2] * k * 0.88 + 12 + deep * 13 + Lg * 28 + spec * (190 - warm * 60);
           d[o + 3] = 255;
         }
       }
@@ -10203,8 +10244,10 @@ window.HERO3D = (function () {
           const rh = Math.min(lh, height - bot), sh = (tn * rh) / lh;
           const wob = Math.sin(t * 1.7 + i * 0.13) * 0.6 + Math.sin(t * 2.9 - i * 0.31) * 0.4;
           const sxp = Math.max(0, Math.min(tn - 1, r[1] + Math.round(wob * tn * 0.014)));
-          ctx.globalAlpha = Math.min(0.5, 0.46 * r[4] + 0.03);
+          const fr = Math.min(1, 26 / Math.max(8, lh));   // alçak (uzak) duvar = daha yatay bakış = daha güçlü yansıma
+          ctx.globalAlpha = Math.min(0.62, (0.34 + 0.3 * fr) * r[4] + 0.04);
           ctx.drawImage(tex, sxp, tn - sh, 1, sh, i * sw, -(bot + rh), sw, rh);
+          ctx.globalAlpha *= 0.35; ctx.drawImage(tex, sxp, tn - sh, 1, sh, i * sw, -(bot + rh) + 2 + wob * 1.5, sw, rh);
           if (r[5] > 0.02) {   // meşale alevinin suda uzayan titrek izi
             ctx.globalAlpha = Math.min(0.55, r[5] * 1.5) * (0.7 + 0.3 * Math.sin(t * 9 + i * 0.7));
             ctx.fillStyle = "#ff8a2a"; ctx.fillRect(i * sw, -(bot + lh * 0.66), sw, lh * 0.3);
